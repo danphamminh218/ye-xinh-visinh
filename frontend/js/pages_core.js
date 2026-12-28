@@ -29,7 +29,10 @@ window.PagesCore = (() => {
                 <div style="font-weight:700;font-size:13.5px">${API.esc(s.title)}</div>
                 <div class="text-small">Đã chọn ${s.answered}/${s.total} câu • Lưu lúc ${API.esc(s.updated_at)}</div>
               </div>
-              <button class="btn btn-primary btn-sm" onclick="QuizEngine.openSession(${s.id})">Tiếp tục →</button>
+              <div class="flex-wrap" style="gap:6px">
+                <button class="btn btn-primary btn-sm" onclick="QuizEngine.openSession(${s.id})">Tiếp tục →</button>
+                <button class="btn btn-ghost btn-sm" title="Hủy phiên làm dở này" aria-label="Hủy phiên làm dở" onclick="PagesCore.discardSession(${s.id})">✕</button>
+              </div>
             </div>`).join("")}
         </div>
       </div>` : "";
@@ -154,6 +157,17 @@ window.PagesCore = (() => {
             </table></div>` : `<div style="text-align:center;padding:24px">${Mascots.goat("reading", 72)}<p class="text-muted">Chưa có lịch sử làm bài. Hãy bắt đầu bằng Đề thi gốc hoặc Daily Quiz 50 câu nhé!</p></div>`}
         </div>
       </div>`;
+  }
+
+  async function discardSession(sid) {
+    const res = await API.del(`/api/sessions/${sid}`);
+    if (res.ok) {
+      try { localStorage.removeItem(`yexinh_sess_draft_${sid}`); } catch (_) {}
+      API.toast("Đã hủy phiên làm dở.", "ok");
+      renderDashboard();
+    } else {
+      API.toast(res.data.error || "Không hủy được phiên", "err");
+    }
   }
 
   function handleRecAction(act) {
@@ -558,7 +572,7 @@ window.PagesCore = (() => {
   }
 
   return {
-    renderDashboard, handleRecAction,
+    renderDashboard, discardSession, handleRecAction,
     renderPastExams, filterPastExams, startPastExam, startPastPractice,
     renderPractice, startLessonPractice, quickPracticeChapter,
     renderDailyQuiz, regenDailyQuiz,

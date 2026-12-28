@@ -47,7 +47,8 @@ class YeXinhHandler(BaseHTTPRequestHandler):
     sys_version = ""
 
     def log_message(self, fmt, *args):
-        sys.stderr.write(f"[YÊ XINH] {self.address_string()} - {fmt % args}\n")
+        sys.stdout.write(f"[YÊ XINH] {self.address_string()} - {fmt % args}\n")
+        sys.stdout.flush()
 
     def _supports_gzip(self) -> bool:
         ae = self.headers.get("Accept-Encoding") or ""
@@ -137,6 +138,13 @@ class YeXinhHandler(BaseHTTPRequestHandler):
             return
 
         # 3. Frontend SPA & static assets
+        if req_path == "/favicon.ico":
+            fpath = os.path.join(FRONTEND_DIR, "assets", "icon-192.png")
+            if os.path.isfile(fpath):
+                with open(fpath, "rb") as f:
+                    self._send_bytes(200, f.read(), "image/png", cache_control="public, max-age=604800", send_body=not is_head)
+                return
+
         rel = "index.html" if req_path in ("/", "") else req_path.lstrip("/")
         fpath = os.path.normpath(os.path.join(FRONTEND_DIR, rel))
         if not os.path.isfile(fpath) or not os.path.abspath(fpath).startswith(os.path.abspath(FRONTEND_DIR)):

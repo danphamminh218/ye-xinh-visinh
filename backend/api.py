@@ -1088,6 +1088,20 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             return 200, {"ok": True, "sessions": rows}, "application/json"
 
         m_sess = re.match(r"^/api/sessions/(\d+)$", path)
+        if m_sess and method == "DELETE":
+            sid = int(m_sess.group(1))
+            s = conn.execute("SELECT user_id, status FROM quiz_sessions WHERE id=?", (sid,)).fetchone()
+            if not s:
+                return 404, {"ok": False, "error": "Không tìm thấy phiên làm bài."}, "application/json"
+            if s["user_id"] != uid:
+                return 403, {"ok": False, "error": "Bạn không có quyền xóa phiên làm bài của người khác."}, "application/json"
+            if s["status"] != "in_progress":
+                return 400, {"ok": False, "error": "Chỉ có thể hủy phiên làm bài đang làm dở."}, "application/json"
+            conn.execute("UPDATE daily_quizzes SET session_id=NULL WHERE session_id=?", (sid,))
+            conn.execute("DELETE FROM quiz_sessions WHERE id=?", (sid,))
+            conn.commit()
+            return 200, {"ok": True}, "application/json"
+
         if m_sess and method == "GET":
             sid = int(m_sess.group(1))
             s = row_to_dict(conn.execute("SELECT * FROM quiz_sessions WHERE id=?", (sid,)).fetchone())
