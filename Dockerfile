@@ -17,16 +17,12 @@ COPY backend/ ./backend/
 COPY frontend/ ./frontend/
 COPY data/seed_yexinh.db ./data/seed_yexinh.db
 
-# Create writable runtime directories and run as non-root user
-RUN useradd --create-home --shell /bin/bash yexinh && \
-    mkdir -p /app/data /app/uploads /app/backups && \
-    chown -R yexinh:yexinh /app
-
-USER yexinh
+# Ensure runtime directories and mount target exist
+RUN mkdir -p /app/data /app/uploads /app/backups /data
 
 EXPOSE 8765
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python3 -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8765\")}/healthz', timeout=3)"
+  CMD python3 -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8765') + '/healthz', timeout=3)"
 
 CMD ["python3", "server.py"]
