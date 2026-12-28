@@ -262,11 +262,8 @@ window.PagesCore = (() => {
             </select>
           </div>
           <div class="field">
-            <label>Chế độ & Số câu</label>
-            <div class="flex gap-sm">
-              <select id="pep-mode" class="select"><option value="study">Học tập (Xem giải thích ngay)</option><option value="exam">Kiểm tra (Ẩn đáp án)</option></select>
-              <input id="pep-count" type="number" class="input" value="25" min="5" max="100" style="width:82px" />
-            </div>
+            <label>Số lượng câu hỏi</label>
+            <input id="pep-count" type="number" class="input" value="25" min="5" max="100" />
           </div>
         </div>
         <div class="flex-between mt-1">
@@ -291,24 +288,28 @@ window.PagesCore = (() => {
     });
   }
 
-  async function startPastExam(peId, forceNew = false) {
-    const res = await API.post(`/api/past-exams/${peId}/start`, { force_new: forceNew });
+  async function startPastExam(peId, forceNew = false, mode = "exam") {
+    const res = await API.post(`/api/past-exams/${peId}/start`, { force_new: forceNew, mode });
     if (!res.ok) { API.toast(res.data.error || "Không mở được đề", "err"); return; }
     QuizEngine.openSession(res.data.session_id);
   }
 
-  async function startPastPractice() {
+  function startPastPractice() {
     const years = Array.from(document.querySelectorAll("#pep-years input:checked")).map((i) => Number(i.value));
-    const chap = document.getElementById("pep-chap").value;
-    const mode = document.getElementById("pep-mode").value;
-    const count = Number(document.getElementById("pep-count").value || 25);
-    const wrong_only = document.getElementById("pep-wrong").checked;
+    const chap = document.getElementById("pep-chap")?.value || "";
+    const count = Number(document.getElementById("pep-count")?.value || 25);
+    const wrong_only = document.getElementById("pep-wrong")?.checked || false;
     const frequent_only = document.getElementById("pep-freq")?.checked || false;
-    const res = await API.post("/api/past-exams/practice", {
-      years, chapter_ids: chap ? [Number(chap)] : [], mode, count, wrong_only, frequent_only,
+    QuizEngine.openModeSelector({
+      title: `Luyện câu hỏi từ Đề thi cũ (${count} câu)`,
+      subtitle: years.length ? `Phạm vi năm: ${years.join(", ")} • Chọn Practice Mode để xem giải thích ngay hoặc Exam Mode để thi thử không lộ đáp án.` : "Chọn chế độ làm bài phù hợp với mục tiêu ôn tập của bạn.",
+      badge: "PAST EXAM PRACTICE",
+      countLabel: `${count} câu`,
+      timeLabel: `~${Math.max(10, count)} phút (Exam Mode)`,
+      backRoute: "past-exams",
+      endpoint: "/api/past-exams/practice",
+      payload: { years, chapter_ids: chap ? [Number(chap)] : [], count, wrong_only, frequent_only },
     });
-    if (!res.ok) { API.toast(res.data.error || "Không tạo được phiên luyện tập", "err"); return; }
-    QuizEngine.openSession(res.data.session_id);
   }
 
   /* ==================== 3. PRACTICE BY LESSON (ÔN THEO BÀI) ==================== */
@@ -366,31 +367,41 @@ window.PagesCore = (() => {
                 <option value="distinction">7. Câu hỏi Phân biệt dễ nhầm</option>
               </select>
               <div class="flex gap-sm">
-                <select id="prac-mode-${c.id}" class="select" style="font-size:12.5px">
-                  <option value="study">Study Mode</option>
-                  <option value="exam">Exam Mode</option>
-                </select>
-                <input id="prac-cnt-${c.id}" type="number" class="input" value="20" min="5" max="100" style="width:68px;font-size:12.5px" />
+                <input id="prac-cnt-${c.id}" type="number" class="input" value="20" min="5" max="100" title="Số câu hỏi" style="font-size:12.5px" />
+                <span class="text-small" style="white-space:nowrap">câu hỏi</span>
               </div>
             </div>
-            <button class="btn btn-primary" style="width:100%" onclick="PagesCore.startLessonPractice(${c.id})">🚀 Bắt đầu ôn bài này</button>
+            <button class="btn btn-primary" style="width:100%" onclick="PagesCore.startLessonPractice(${c.id}, '${API.esc(c.name)}')">🚀 Chọn chế độ & Bắt đầu ôn bài này</button>
           </div>`).join("")}
       </div>`;
   }
 
-  async function startLessonPractice(chapterId) {
+  function startLessonPractice(chapterId, chapterName = "Ôn tập theo bài") {
     const filter_type = document.getElementById(`prac-filter-${chapterId}`)?.value || "all";
-    const mode = document.getElementById(`prac-mode-${chapterId}`)?.value || "study";
     const count = Number(document.getElementById(`prac-cnt-${chapterId}`)?.value || 20);
-    const res = await API.post("/api/practice/lesson", { chapter_id: chapterId, filter_type, mode, count });
-    if (!res.ok) { API.toast(res.data.error || "Không tạo được phiên ôn tập", "err"); return; }
-    QuizEngine.openSession(res.data.session_id);
+    QuizEngine.openModeSelector({
+      title: `${chapterName}`,
+      subtitle: "Chọn Practice Mode để xem đáp án & giải thích tức thì trên QUESTION NAVIGATOR (xanh/đỏ), hoặc Exam Mode để tự kiểm tra kiến thức không lộ đáp án.",
+      badge: "PRACTICE BY LESSON",
+      countLabel: `Tối đa ${count} câu`,
+      timeLabel: `~${Math.max(10, Math.round(count * 0.8))} phút (Exam Mode)`,
+      backRoute: "practice",
+      endpoint: "/api/practice/lesson",
+      payload: { chapter_id: chapterId, filter_type, count },
+    });
   }
 
-  async function quickPracticeChapter(chapterId, mode = "study") {
-    const res = await API.post("/api/practice/lesson", { chapter_id: chapterId, filter_type: "all", mode, count: 20 });
-    if (!res.ok) { API.toast(res.data.error, "err"); return; }
-    QuizEngine.openSession(res.data.session_id);
+  function quickPracticeChapter(chapterId, defaultMode = null) {
+    QuizEngine.openModeSelector({
+      title: "Ôn tập củng cố chương",
+      subtitle: "Chọn Practice Mode (đáp án & giải thích ngay) hoặc Exam Mode (kiểm tra độc lập).",
+      badge: "ÔN TẬP NHANH",
+      countLabel: "20 câu",
+      timeLabel: "16 phút (Exam Mode)",
+      backRoute: "practice",
+      endpoint: "/api/practice/lesson",
+      payload: { chapter_id: chapterId, filter_type: "all", count: 20 },
+    });
   }
 
   /* ==================== 4. DAILY QUIZ 50 CÂU ==================== */
@@ -412,9 +423,10 @@ window.PagesCore = (() => {
             <strong>chủ đề còn yếu</strong> và <strong>câu chưa từng làm</strong> — hạn chế lặp lại câu mới làm đúng trong 48 giờ qua!
           </p>
           <div class="hero-actions">
-            ${session ? `<button class="btn btn-primary btn-lg" onclick="QuizEngine.openSession(${session.id})">
-              ${attempt ? "📊 Xem lại kết quả hôm nay" : session.answered_count > 0 ? `⚡ Tiếp tục (${session.answered_count}/${dq.question_ids.length} câu)` : `🚀 Bắt đầu làm ${dq.question_ids.length} câu ngay!`}
-            </button>` : ""}
+            ${session && session.status === "in_progress" && session.answered_count > 0
+              ? `<button class="btn btn-gold btn-lg" onclick="QuizEngine.openSession(${session.id})">⚡ Tiếp tục bài dở (${session.answered_count}/${dq.question_ids.length} câu • ${session.mode === "study" ? "Practice" : "Exam"})</button>` : ""}
+            <button class="btn btn-mint btn-lg" onclick="PagesCore.startDailyMode('study')">📖 Practice Mode (Đáp án ngay)</button>
+            <button class="btn btn-primary btn-lg" onclick="PagesCore.startDailyMode('exam')">⏱ Exam Mode (Thi thật ${Math.max(20, Math.round(dq.question_ids.length * 0.7))}p)</button>
           </div>
         </div>
         <div class="hero-art">${Mascots.goat(attempt ? "celebrate" : "welcome", 114)}</div>
@@ -446,29 +458,35 @@ window.PagesCore = (() => {
               <option value="50" selected>50 câu chuẩn mỗi ngày (Khuyên dùng)</option>
               <option value="30">30 câu ôn nhanh</option>
               <option value="20">20 câu khởi động</option>
-              <option value="80">80 câu tổng ôn cường độ cao</option>
+              <option value="100">100 câu tổng ôn cường độ cao</option>
             </select>
           </div>
-          <div class="field">
-            <label>Chế độ hiển thị đáp án</label>
-            <select id="dq-mode" class="select">
-              <option value="exam">Chế độ Kiểm tra (Chấm cuối giờ)</option>
-              <option value="study">Chế độ Học tập (Giải thích từng câu)</option>
-            </select>
-            <button class="btn btn-gold mt-2" onclick="PagesCore.regenDailyQuiz()">🔄 Tạo đề Daily Quiz mới</button>
+          <div class="field" style="justify-content:flex-end">
+            <button class="btn btn-gold" style="margin-top:20px" onclick="PagesCore.regenDailyQuiz()">🔄 Tạo đề Daily Quiz mới & Chọn chế độ</button>
           </div>
         </div>
       </div>`;
   }
 
-  async function regenDailyQuiz() {
+  async function startDailyMode(mode) {
+    const res = await API.post("/api/daily-quiz/start", { mode, force_new: false });
+    if (!res.ok) { API.toast(res.data.error || "Không mở được Daily Quiz", "err"); return; }
+    QuizEngine.openSession(res.data.session_id);
+  }
+
+  function regenDailyQuiz() {
     const chaps = Array.from(document.querySelectorAll("#dq-chaps input:checked")).map((i) => Number(i.value));
-    const count = Number(document.getElementById("dq-count").value || 50);
-    const mode = document.getElementById("dq-mode").value;
-    const res = await API.post("/api/daily-quiz/regenerate", { chapter_ids: chaps, count, mode });
-    if (!res.ok) { API.toast(res.data.error || "Lỗi tạo lại Daily Quiz", "err"); return; }
-    API.toast(`Đã tạo Daily Quiz ${res.data.daily_quiz.question_ids.length} câu!`, "ok");
-    QuizEngine.openSession(res.data.session.id);
+    const count = Number(document.getElementById("dq-count")?.value || 50);
+    QuizEngine.openModeSelector({
+      title: `Daily Quiz Mới (${count} câu cá nhân hóa)`,
+      subtitle: "Ưu tiên câu sai, câu đến hạn Spaced Repetition và kiến thức chưa làm.",
+      badge: "DAILY QUIZ",
+      countLabel: `${count} câu`,
+      timeLabel: `${Math.max(20, Math.round(count * 0.7))} phút (Exam Mode)`,
+      backRoute: "daily-quiz",
+      endpoint: "/api/daily-quiz/regenerate",
+      payload: { chapter_ids: chaps, count },
+    });
   }
 
   /* ==================== 5. MOCK EXAM & AI EXAM BUILDER ==================== */
@@ -549,33 +567,47 @@ window.PagesCore = (() => {
             </div>
           </div>
         </div>
-        <button class="btn btn-primary btn-lg mt-2" onclick="PagesCore.createCustomMock()">🚀 Tạo đề & Vào phòng thi ngay</button>
+        <button class="btn btn-primary btn-lg mt-2" onclick="PagesCore.createCustomMock()">🚀 Tạo đề & Chọn chế độ làm bài</button>
       </div>`;
   }
 
-  async function quickMock(count, time_limit_min, title) {
-    const res = await API.post("/api/mock-exam/create", { title, count, time_limit_min, original_ratio: 70 });
-    if (!res.ok) { API.toast(res.data.error, "err"); return; }
-    QuizEngine.openSession(res.data.session_id);
+  function quickMock(count, time_limit_min, title) {
+    QuizEngine.openModeSelector({
+      title,
+      subtitle: "Đề luyện tập mô phỏng — chọn Practice Mode để học & kiểm tra đáp án ngay, hoặc Exam Mode để thi bấm giờ thật.",
+      badge: "MOCK EXAM",
+      countLabel: `${count} câu`,
+      timeLabel: `${time_limit_min} phút (Exam Mode)`,
+      backRoute: "mock-exam",
+      endpoint: "/api/mock-exam/create",
+      payload: { title, count, time_limit_min, original_ratio: 70 },
+    });
   }
 
-  async function createCustomMock() {
-    const title = document.getElementById("mk-title").value.trim() || "Đề Thi Thử Vi Sinh";
-    const count = Number(document.getElementById("mk-count").value || 50);
-    const time_limit_min = Number(document.getElementById("mk-time").value || 35);
-    const original_ratio = Number(document.getElementById("mk-ratio").value || 70);
+  function createCustomMock() {
+    const title = document.getElementById("mk-title")?.value.trim() || "Đề Thi Thử Vi Sinh";
+    const count = Number(document.getElementById("mk-count")?.value || 50);
+    const time_limit_min = Number(document.getElementById("mk-time")?.value || 35);
+    const original_ratio = Number(document.getElementById("mk-ratio")?.value || 70);
     const chapter_ids = Array.from(document.querySelectorAll("#mk-chaps input:checked")).map((i) => Number(i.value));
     const difficulties = Array.from(document.querySelectorAll("#mk-diffs input:checked")).map((i) => i.value);
-    const res = await API.post("/api/mock-exam/create", { title, count, time_limit_min, original_ratio, chapter_ids, difficulties });
-    if (!res.ok) { API.toast(res.data.error, "err"); return; }
-    QuizEngine.openSession(res.data.session_id);
+    QuizEngine.openModeSelector({
+      title,
+      subtitle: `Đề tùy chỉnh ${count} câu (${original_ratio}% đề gốc + ${100 - original_ratio}% mở rộng/AI) — chọn Practice Mode hoặc Exam Mode bên dưới.`,
+      badge: "MOCK EXAM TÙY CHỈNH",
+      countLabel: `${count} câu`,
+      timeLabel: `${time_limit_min} phút (Exam Mode)`,
+      backRoute: "mock-exam",
+      endpoint: "/api/mock-exam/create",
+      payload: { title, count, time_limit_min, original_ratio, chapter_ids, difficulties },
+    });
   }
 
   return {
     renderDashboard, discardSession, handleRecAction,
     renderPastExams, filterPastExams, startPastExam, startPastPractice,
     renderPractice, startLessonPractice, quickPracticeChapter,
-    renderDailyQuiz, regenDailyQuiz,
+    renderDailyQuiz, startDailyMode, regenDailyQuiz,
     renderMockExam, quickMock, createCustomMock,
   };
 })();

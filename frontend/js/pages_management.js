@@ -304,7 +304,10 @@ window.PagesMgmt = (() => {
           </div>
         </div>
 
-        <button id="ai-gen-btn" class="btn btn-primary btn-lg mt-1" onclick="PagesMgmt.runAIGenerate()">✨ Khởi chạy AI Tạo Câu Hỏi (Lưu vào Hàng chờ Kiểm duyệt)</button>
+        <div class="flex-wrap mt-1" style="gap:10px">
+          <button id="ai-gen-btn" class="btn btn-primary btn-lg" onclick="PagesMgmt.runAIGenerate()">✨ Khởi chạy AI Tạo Câu Hỏi (Lưu vào Hàng chờ Kiểm duyệt)</button>
+          <button class="btn btn-mint btn-lg" onclick="PagesMgmt.startAIPractice()">🎯 Luyện ngay Bộ Câu Hỏi AI (Practice / Exam Mode)</button>
+        </div>
       </div>
 
       <div class="card">
@@ -370,6 +373,21 @@ window.PagesMgmt = (() => {
     }
     API.toast(res.data.message, "ok");
     renderAIGenerator();
+  }
+
+  function startAIPractice() {
+    const chap = document.getElementById("ai-chap")?.value || null;
+    const count = Number(document.getElementById("ai-cnt")?.value || 20);
+    QuizEngine.openModeSelector({
+      title: `Bộ Câu Hỏi Phát Triển AI (${count} câu)`,
+      subtitle: "Luyện tập các câu hỏi mở rộng, biến thể, vận dụng lâm sàng và phân biệt kiến thức dễ nhầm với đầy đủ Practice Mode & Exam Mode.",
+      badge: "AI QUESTION SET",
+      countLabel: `Tối đa ${count} câu`,
+      timeLabel: `~${Math.max(10, Math.round(count * 0.8))} phút (Exam Mode)`,
+      backRoute: "ai-generator",
+      endpoint: "/api/ai/practice",
+      payload: { chapter_id: chap ? Number(chap) : null, count, include_pending: false },
+    });
   }
 
   async function decidePending(qid, decision) {
@@ -658,8 +676,7 @@ window.PagesMgmt = (() => {
             Mọi câu bạn làm sai trong đề thi, ôn theo bài hay Daily Quiz và các thẻ kháng sinh đánh dấu "Chưa nhớ / Cần ôn lại" đều được lưu riêng cho tài khoản của bạn!
           </p>
           <div class="hero-actions">
-            ${filtered.length ? `<button class="btn btn-primary" onclick="PagesMgmt.practiceWrongOnly('study')">🔥 Làm lại ${filtered.length} câu sai (Study Mode)</button>
-            <button class="btn btn-gold" onclick="PagesMgmt.practiceWrongOnly('exam')">⏱ Tạo đề kiểm tra chỉ gồm câu sai</button>` : ""}
+            ${filtered.length ? `<button class="btn btn-primary" onclick="PagesMgmt.practiceWrongOnly()">🔥 Làm lại ${filtered.length} câu sai (Chọn Practice / Exam Mode)</button>` : ""}
             <button class="btn btn-mint" onclick="PagesAntibiotics.setFcFilter('all','',true); App.go('antibiotics'); PagesAntibiotics.switchTab('flashcards')">💊 Ôn thẻ Kháng sinh chưa nhớ</button>
           </div>
         </div>
@@ -739,10 +756,17 @@ window.PagesMgmt = (() => {
     renderWrongNotebook();
   }
 
-  async function practiceWrongOnly(mode) {
-    const res = await API.post("/api/wrong-notebook/practice", { mode, chapter_id: wnChapFilter ? Number(wnChapFilter) : null });
-    if (!res.ok) { API.toast(res.data.error, "err"); return; }
-    QuizEngine.openSession(res.data.session_id);
+  function practiceWrongOnly() {
+    QuizEngine.openModeSelector({
+      title: "Luyện Lại Sổ Câu Hỏi Sai",
+      subtitle: "Tập trung xử lý dứt điểm những câu bạn từng làm sai — chọn Practice Mode để xem lời giải ngay hoặc Exam Mode để kiểm tra độ vững.",
+      badge: "WRONG NOTEBOOK",
+      countLabel: "Tối đa 50 câu sai",
+      timeLabel: "Tùy chỉnh theo số câu",
+      backRoute: "wrong-notebook",
+      endpoint: "/api/wrong-notebook/practice",
+      payload: { chapter_id: wnChapFilter ? Number(wnChapFilter) : null },
+    });
   }
 
   /* ==================== 5. ADMIN DASHBOARD (STRICT RBAC GATE) ==================== */
@@ -947,7 +971,7 @@ window.PagesMgmt = (() => {
 
   return {
     renderDocuments, uploadDocument, previewDocument, extractQuestionsFromDoc, deleteDocument,
-    renderAIGenerator, runAIGenerate, decidePending,
+    renderAIGenerator, runAIGenerate, startAIPractice, decidePending,
     renderQuestionBank, qbFilter, qbReset, qbGoPage, checkDuplicates, openCreateQuestionModal, submitNewQuestion, openEditQuestionModal, saveEditedQuestion, deleteQuestion,
     renderWrongNotebook, setWnChapter, saveWrongNote, markWrongMastered, practiceWrongOnly,
     renderAdmin, adminGateLogin, downloadBackup, toggleUserRole, saveAIConfig, createBackup, syncAntibiotics, addSubject, addChapter,

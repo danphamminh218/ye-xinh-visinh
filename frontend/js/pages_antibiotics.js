@@ -793,33 +793,33 @@ window.PagesAntibiotics = (() => {
             <input id="abxq-kw" class="input" placeholder="VD: penicillin, cephalosporin, vancomycin, quinolone..." />
           </div>
           <div class="field">
-            <label>Số lượng câu & Chế độ</label>
-            <div class="flex gap-sm">
-              <select id="abxq-count" class="select">
-                <option value="10">10 câu</option>
-                <option value="20" selected>20 câu</option>
-                <option value="50">50 câu</option>
-                <option value="100">100 câu (Toàn bộ)</option>
-              </select>
-              <select id="abxq-mode" class="select">
-                <option value="study">Học tập (Giải thích ngay)</option>
-                <option value="exam">Kiểm tra (Tính giờ)</option>
-              </select>
-            </div>
+            <label>Số lượng câu hỏi</label>
+            <select id="abxq-count" class="select">
+              <option value="10">10 câu ôn nhanh</option>
+              <option value="20" selected>20 câu tiêu chuẩn</option>
+              <option value="50">50 câu chuyên sâu</option>
+              <option value="100">100 câu (Toàn bộ kho KS)</option>
+            </select>
           </div>
         </div>
-        <button class="btn btn-primary btn-lg mt-2" onclick="PagesAntibiotics.startAbxQuiz()">🚀 Bắt đầu Trắc nghiệm Kháng sinh</button>
+        <button class="btn btn-primary btn-lg mt-2" onclick="PagesAntibiotics.startAbxQuiz()">🚀 Chọn chế độ & Bắt đầu Trắc nghiệm Kháng sinh</button>
       </div>`;
   }
 
-  async function startAbxQuiz() {
-    const aspect = document.getElementById("abxq-aspect").value;
-    const group_keyword = document.getElementById("abxq-kw").value.trim();
-    const count = Number(document.getElementById("abxq-count").value || 20);
-    const mode = document.getElementById("abxq-mode").value;
-    const res = await API.post("/api/antibiotics/quiz/start", { aspect, group_keyword, count, mode });
-    if (!res.ok) { API.toast(res.data.error || "Lỗi tạo bài trắc nghiệm", "err"); return; }
-    QuizEngine.openSession(res.data.session_id);
+  function startAbxQuiz() {
+    const aspect = document.getElementById("abxq-aspect")?.value || "all";
+    const group_keyword = document.getElementById("abxq-kw")?.value.trim() || "";
+    const count = Number(document.getElementById("abxq-count")?.value || 20);
+    QuizEngine.openModeSelector({
+      title: `Trắc Nghiệm Kháng Sinh (${count} câu${group_keyword ? " • " + group_keyword : ""})`,
+      subtitle: "Rút trực tiếp từ kho câu hỏi Thuốc Kháng Sinh 2026 & Giáo trình YDS — chọn Practice Mode hoặc Exam Mode bên dưới.",
+      badge: "ANTIBIOTIC QUIZ",
+      countLabel: `Tối đa ${count} câu`,
+      timeLabel: `~${Math.max(10, Math.round(count * 0.8))} phút (Exam Mode)`,
+      backRoute: "antibiotics",
+      endpoint: "/api/antibiotics/quiz/start",
+      payload: { aspect, group_keyword, count },
+    });
   }
 
   /* ==================== TAB 5: 5 COMPARISON TABLES ==================== */

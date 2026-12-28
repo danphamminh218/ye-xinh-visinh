@@ -807,11 +807,15 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             if not pe:
                 return 404, {"ok": False, "error": "Không tìm thấy đề thi."}, "application/json"
 
-            # Resume active session if requested
+            mode = data.get("mode", "exam")
+            if mode not in ("study", "exam"):
+                mode = "exam"
+
+            # Resume active session of the SAME mode if requested
             if not data.get("force_new"):
                 existing = conn.execute(
-                    "SELECT id FROM quiz_sessions WHERE user_id=? AND past_exam_id=? AND status='in_progress' ORDER BY id DESC LIMIT 1",
-                    (uid, pe_id),
+                    "SELECT id FROM quiz_sessions WHERE user_id=? AND past_exam_id=? AND mode=? AND status='in_progress' ORDER BY id DESC LIMIT 1",
+                    (uid, pe_id, mode),
                 ).fetchone()
                 if existing:
                     return 200, {"ok": True, "session_id": existing["id"], "resumed": True}, "application/json"
@@ -825,12 +829,13 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             if not qids:
                 return 400, {"ok": False, "error": "Đề thi chưa có câu hỏi nào."}, "application/json"
 
+            mode_tag = "Practice Mode" if mode == "study" else f"ĐỀ GỐC {pe['year']}"
             sid = _create_quiz_session(
-                conn, uid, "original_exam", "exam",
-                f"[ĐỀ GỐC {pe['year']}] {pe['title']}", qids,
-                time_limit_min=pe["time_limit_min"] or 25,
+                conn, uid, "original_exam", mode,
+                f"[{mode_tag}] {pe['title']}", qids,
+                time_limit_min=0 if mode == "study" else (pe["time_limit_min"] or 25),
                 past_exam_id=pe_id,
-                config={"exam_kind": pe["exam_kind"], "year": pe["year"], "original_mode": True},
+                config={"exam_kind": pe["exam_kind"], "year": pe["year"], "original_mode": True, "practice_results": {}, "elapsed_sec": 0},
             )
             return 201, {"ok": True, "session_id": sid, "resumed": False}, "application/json"
 
@@ -921,6 +926,35 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             return 201, {"ok": True, "session_id": sid}, "application/json"
 
         # ================= DAILY QUIZ (~50 QUESTIONS / DAY WITH SPACED REPETITION) =================
+        if path == "/api/daily-quiz/start" and method == "POST":
+            td = today_str()
+            mode = data.get("mode", "exam")
+            if mode not in ("study", "exam"):
+                mode = "exam"
+            existing = conn.execute("SELECT * FROM daily_quizzes WHERE user_id=? AND quiz_date=?", (uid, td)).fetchone()
+            if not existing:
+                return 404, {"ok": False, "error": "Chưa có bộ Daily Quiz hôm nay. Hãy tải lại trang Daily Quiz."}, "application/json"
+            qids = json.loads(existing["question_ids_json"] or "[]")
+            if not qids:
+                return 400, {"ok": False, "error": "Bộ câu hỏi Daily Quiz rỗng."}, "application/json"
+            # Reuse active session ONLY if same mode and still in_progress and not force_new
+            if existing["session_id"] and not data.get("force_new"):
+                sess = conn.execute(
+                    "SELECT id, mode, status FROM quiz_sessions WHERE id=? AND user_id=?",
+                    (existing["session_id"], uid),
+                ).fetchone()
+                if sess and sess["status"] == "in_progress" and sess["mode"] == mode:
+                    return 200, {"ok": True, "session_id": sess["id"], "resumed": True}, "application/json"
+            sid = _create_quiz_session(
+                conn, uid, "daily_quiz", mode,
+                f"Daily Quiz {td} ({len(qids)} câu)", qids,
+                time_limit_min=0 if mode == "study" else max(20, int(len(qids) * 0.7)),
+                config={"quiz_date": td, "scope_label": existing["scope_label"], "practice_results": {}, "elapsed_sec": 0},
+            )
+            conn.execute("UPDATE daily_quizzes SET session_id=? WHERE id=?", (sid, existing["id"]))
+            conn.commit()
+            return 201, {"ok": True, "session_id": sid, "resumed": False}, "application/json"
+
         if path in ("/api/daily-quiz", "/api/daily-quiz/regenerate") and method in ("GET", "POST"):
             td = today_str()
             force_regen = (path.endswith("/regenerate") and method == "POST")
@@ -931,7 +965,7 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
                 dq["question_ids"] = json.loads(dq["question_ids_json"])
                 sess = None
                 if dq["session_id"]:
-                    sess = row_to_dict(conn.execute("SELECT id, status, answers_json, remaining_sec FROM quiz_sessions WHERE id=?", (dq["session_id"],)).fetchone())
+                    sess = row_to_dict(conn.execute("SELECT id, mode, status, answers_json, remaining_sec FROM quiz_sessions WHERE id=?", (dq["session_id"],)).fetchone())
                     if sess:
                         sess["answered_count"] = len(json.loads(sess.pop("answers_json") or "{}"))
                 att = row_to_dict(conn.execute("SELECT * FROM exam_attempts WHERE id=?", (dq["attempt_id"],)).fetchone()) if dq["attempt_id"] else None
@@ -1010,11 +1044,14 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
 
             random.shuffle(picked)
             scope_label = "Toàn bộ Vi sinh đại cương" if not chapter_ids else f"Phạm vi {len(chapter_ids)} chương đã chọn"
+            dq_mode = data.get("mode", "exam")
+            if dq_mode not in ("study", "exam"):
+                dq_mode = "exam"
             sid = _create_quiz_session(
-                conn, uid, "daily_quiz", data.get("mode", "exam"),
+                conn, uid, "daily_quiz", dq_mode,
                 f"Daily Quiz {td} ({len(picked)} câu)", picked,
-                time_limit_min=max(20, int(len(picked) * 0.7)),
-                config={"quiz_date": td, "scope_label": scope_label},
+                time_limit_min=0 if dq_mode == "study" else max(20, int(len(picked) * 0.7)),
+                config={"quiz_date": td, "scope_label": scope_label, "practice_results": {}, "elapsed_sec": 0},
             )
             conn.execute("DELETE FROM daily_quizzes WHERE user_id=? AND quiz_date=?", (uid, td))
             conn.execute(
@@ -1030,10 +1067,13 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
         if path == "/api/mock-exam/create" and method == "POST":
             title = (data.get("title") or "Đề Thi Thử Mô Phỏng Vi Sinh Y1 (Đề luyện tập)").strip()
             chapter_ids = data.get("chapter_ids") or []
-            count = max(10, min(int(data.get("count") or 50), 120))
+            count = max(10, min(int(data.get("count") or 50), 150))
             time_min = max(5, min(int(data.get("time_limit_min") or 35), 180))
             orig_ratio = max(0, min(int(data.get("original_ratio", 70)), 100))
             difficulties = data.get("difficulties") or []
+            mode = data.get("mode", "exam")
+            if mode not in ("study", "exam"):
+                mode = "exam"
 
             where_base = ["review_status='approved'"]
             params_base = []
@@ -1069,11 +1109,46 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
 
             random.shuffle(qids)
             sid = _create_quiz_session(
-                conn, uid, "mock_exam", "exam", f"[ĐỀ LUYỆN TẬP] {title}", qids,
-                time_limit_min=time_min,
-                config={"simulated": True, "original_ratio": orig_ratio, "actual_count": len(qids)},
+                conn, uid, "mock_exam", mode, f"[ĐỀ LUYỆN TẬP] {title}", qids,
+                time_limit_min=0 if mode == "study" else time_min,
+                config={"simulated": True, "original_ratio": orig_ratio, "actual_count": len(qids), "practice_results": {}, "elapsed_sec": 0},
             )
             return 201, {"ok": True, "session_id": sid, "actual_count": len(qids)}, "application/json"
+
+        # Practice AI-Generated / Expanded Question Set directly in Practice Mode or Exam Mode
+        if path == "/api/ai/practice" and method == "POST":
+            chapter_id = data.get("chapter_id")
+            mode = data.get("mode", "study")
+            if mode not in ("study", "exam"):
+                mode = "study"
+            include_pending = bool(data.get("include_pending", False))
+            count = max(5, min(int(data.get("count") or 20), 100))
+
+            where = ["source_type LIKE 'ai_%'"]
+            params = []
+            if include_pending:
+                where.append("review_status IN ('approved', 'pending_review')")
+            else:
+                where.append("review_status='approved'")
+            if chapter_id:
+                where.append("chapter_id=?")
+                params.append(int(chapter_id))
+
+            rows = conn.execute(
+                f"SELECT id FROM questions WHERE {' AND '.join(where)} ORDER BY RANDOM() LIMIT ?",
+                params + [count],
+            ).fetchall()
+            qids = [r[0] for r in rows]
+            if not qids:
+                return 400, {"ok": False, "error": "Chưa có câu hỏi AI nào khớp phạm vi đã chọn."}, "application/json"
+
+            sid = _create_quiz_session(
+                conn, uid, "ai_exam", mode,
+                f"[BỘ CÂU HỎI AI] Luyện tập câu hỏi mở rộng & phân biệt ({len(qids)} câu)", qids,
+                time_limit_min=0 if mode == "study" else max(10, int(len(qids) * 0.8)),
+                config={"ai_set": True, "chapter_id": chapter_id, "practice_results": {}, "elapsed_sec": 0},
+            )
+            return 201, {"ok": True, "session_id": sid}, "application/json"
 
         # ================= QUIZ SESSION ENGINE (AUTO-SAVE, STUDY CHECK, SUBMIT!) =================
         if path == "/api/sessions/active" and method == "GET":
@@ -1112,19 +1187,37 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             qids = json.loads(s["question_ids_json"] or "[]")
             answers = json.loads(s["answers_json"] or "{}")
             flagged = json.loads(s["flagged_json"] or "[]")
+            cfg = json.loads(s["config_json"] or "{}")
             reveal = (s["status"] == "submitted")
+            # STRICT ISOLATION: In Exam Mode while in_progress, NEVER include answers, explanations, or practice_results!
             questions = _hydrate_questions(conn, qids, include_answers=reveal)
+            practice_results = {}
 
-            # In Study mode, reveal answers ONLY for questions already answered!
+            # In Practice Mode (study), reveal answers & persisted correctness ONLY for questions already answered in THIS session!
             if s["mode"] == "study" and not reveal:
+                saved_pr = cfg.get("practice_results") or {}
                 full_map = {q["id"]: q for q in _hydrate_questions(conn, qids, include_answers=True)}
                 for q in questions:
-                    if str(q["id"]) in answers:
+                    qkey = str(q["id"])
+                    if qkey in answers and answers[qkey]:
                         fq = full_map[q["id"]]
                         q["correct_option_key"] = fq["correct_option_key"]
                         q["explanation"] = fq["explanation"]
                         q["option_explanations"] = fq["option_explanations"]
                         q["key_takeaway"] = fq["key_takeaway"]
+                        if qkey in saved_pr:
+                            practice_results[qkey] = saved_pr[qkey]
+                        elif fq["correct_option_key"]:
+                            practice_results[qkey] = (answers[qkey].upper() == fq["correct_option_key"].upper())
+                        else:
+                            practice_results[qkey] = None
+            elif reveal:
+                for q in questions:
+                    qkey = str(q["id"])
+                    sel = (answers.get(qkey) or "").upper()
+                    key = (q.get("correct_option_key") or "").upper()
+                    if sel and key:
+                        practice_results[qkey] = (sel == key)
 
             attempt = None
             if s["status"] == "submitted":
@@ -1133,13 +1226,21 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
                     attempt["chapter_breakdown"] = json.loads(attempt.pop("chapter_breakdown_json") or "{}")
                     attempt["weak_topics"] = json.loads(attempt.pop("weak_topics_json") or "[]")
 
+            # Strip practice_results from cfg in Exam Mode while active so zero answer metadata leaks
+            safe_cfg = dict(cfg)
+            if s["mode"] == "exam" and not reveal:
+                safe_cfg.pop("practice_results", None)
+
             return 200, {
                 "ok": True,
                 "session": {
                     "id": s["id"], "session_type": s["session_type"], "mode": s["mode"], "title": s["title"],
                     "past_exam_id": s["past_exam_id"], "status": s["status"], "current_index": s["current_index"],
                     "time_limit_sec": s["time_limit_sec"], "remaining_sec": s["remaining_sec"],
-                    "answers": answers, "flagged": flagged, "config": json.loads(s["config_json"] or "{}"),
+                    "elapsed_sec": int(cfg.get("elapsed_sec") or 0),
+                    "answers": answers, "flagged": flagged,
+                    "practice_results": practice_results if (s["mode"] == "study" or reveal) else {},
+                    "config": safe_cfg,
                 },
                 "questions": questions,
                 "attempt": attempt,
@@ -1148,22 +1249,26 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
         m_sess_save = re.match(r"^/api/sessions/(\d+)/save$", path)
         if m_sess_save and method == "POST":
             sid = int(m_sess_save.group(1))
-            s = conn.execute("SELECT user_id, status FROM quiz_sessions WHERE id=?", (sid,)).fetchone()
+            s = conn.execute("SELECT user_id, status, config_json FROM quiz_sessions WHERE id=?", (sid,)).fetchone()
             if not s:
                 return 404, {"ok": False, "error": "Không tìm thấy phiên làm bài."}, "application/json"
             if s["user_id"] != uid:
                 return 403, {"ok": False, "error": "Không thể lưu phiên làm bài của tài khoản khác."}, "application/json"
             if s["status"] != "in_progress":
                 return 400, {"ok": False, "error": "Phiên làm bài đã kết thúc."}, "application/json"
+            cfg = json.loads(s["config_json"] or "{}")
+            if "elapsed_sec" in data:
+                cfg["elapsed_sec"] = max(0, int(data.get("elapsed_sec") or 0))
             conn.execute(
                 """UPDATE quiz_sessions
-                   SET answers_json=?, flagged_json=?, current_index=?, remaining_sec=?, updated_at=?
+                   SET answers_json=?, flagged_json=?, current_index=?, remaining_sec=?, config_json=?, updated_at=?
                    WHERE id=?""",
                 (
                     json.dumps(data.get("answers") or {}),
                     json.dumps(data.get("flagged") or []),
                     int(data.get("current_index") or 0),
                     max(0, int(data.get("remaining_sec") or 0)),
+                    json.dumps(cfg, ensure_ascii=False),
                     now_iso(), sid,
                 ),
             )
@@ -1181,22 +1286,34 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             if s["user_id"] != uid:
                 return 403, {"ok": False, "error": "Không có quyền truy cập phiên làm bài này."}, "application/json"
             if s["mode"] != "study":
-                return 400, {"ok": False, "error": "Chỉ hỗ trợ kiểm tra tức thì ở Chế độ Học tập (Study Mode)."}, "application/json"
+                return 400, {"ok": False, "error": "Chỉ hỗ trợ kiểm tra tức thì ở Practice Mode (Ôn tập có đáp án ngay)."}, "application/json"
             qlist = _hydrate_questions(conn, [qid], include_answers=True)
             if not qlist:
                 return 404, {"ok": False, "error": "Không tìm thấy câu hỏi."}, "application/json"
             q = qlist[0]
             answers = json.loads(s["answers_json"] or "{}")
+            cfg = json.loads(s["config_json"] or "{}")
+            pr = cfg.get("practice_results") or {}
+            # Keep previously locked result in Practice Mode (do not overwrite once checked!)
             answers[str(qid)] = selected
-            conn.execute("UPDATE quiz_sessions SET answers_json=?, updated_at=? WHERE id=?", (json.dumps(answers), now_iso(), sid))
+            has_key = bool((q["correct_option_key"] or "").strip())
+            is_correct = (selected == q["correct_option_key"].upper()) if has_key else None
+            pr[str(qid)] = is_correct
+            cfg["practice_results"] = pr
+            if "elapsed_sec" in data:
+                cfg["elapsed_sec"] = max(0, int(data.get("elapsed_sec") or 0))
+            conn.execute(
+                "UPDATE quiz_sessions SET answers_json=?, config_json=?, updated_at=? WHERE id=?",
+                (json.dumps(answers), json.dumps(cfg, ensure_ascii=False), now_iso(), sid),
+            )
 
-            is_correct = (selected == q["correct_option_key"]) if q["correct_option_key"] else False
-            if q["correct_option_key"]:
-                update_question_schedule(conn, uid, qid, is_correct)
+            if has_key:
+                update_question_schedule(conn, uid, qid, bool(is_correct))
             _touch_streak(conn, uid)
             conn.commit()
             return 200, {
                 "ok": True,
+                "has_key": has_key,
                 "is_correct": is_correct,
                 "correct_option_key": q["correct_option_key"],
                 "explanation": q["explanation"],
@@ -1221,14 +1338,21 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
                 answers = json.loads(s["answers_json"] or "{}")
             qids = json.loads(s["question_ids_json"] or "[]")
             questions = _hydrate_questions(conn, qids, include_answers=True)
+            cfg = json.loads(s["config_json"] or "{}")
 
             correct_cnt = 0
             wrong_cnt = 0
             blank_cnt = 0
+            scored_total = 0
             chap_acc = {}
 
             ts = now_iso()
-            duration = max(0, int(data.get("duration_sec") or (s["time_limit_sec"] - int(data.get("remaining_sec") or 0))))
+            if data.get("duration_sec") is not None:
+                duration = max(0, int(data.get("duration_sec") or 0))
+            elif s["time_limit_sec"] > 0:
+                duration = max(0, s["time_limit_sec"] - int(data.get("remaining_sec") or 0))
+            else:
+                duration = max(0, int(cfg.get("elapsed_sec") or 0))
 
             for q in questions:
                 qid = q["id"]
@@ -1238,6 +1362,8 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
                 chap_acc.setdefault(cname, {"total": 0, "correct": 0, "chapter_id": q.get("chapter_id")})
                 chap_acc[cname]["total"] += 1
 
+                if key:
+                    scored_total += 1
                 if not sel:
                     blank_cnt += 1
                     is_ok = False
@@ -1245,6 +1371,9 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
                     correct_cnt += 1
                     chap_acc[cname]["correct"] += 1
                     is_ok = True
+                elif not key:
+                    # Raw exam question without official answer key in source file
+                    is_ok = False
                 else:
                     wrong_cnt += 1
                     is_ok = False
@@ -1253,8 +1382,9 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
                     update_question_schedule(conn, uid, qid, is_ok)
 
             total = len(questions)
-            pct = round(100.0 * correct_cnt / total, 1) if total > 0 else 0.0
-            score_10 = round(10.0 * correct_cnt / total, 2) if total > 0 else 0.0
+            denom = scored_total if scored_total > 0 else max(1, total)
+            pct = round(100.0 * correct_cnt / denom, 1) if total > 0 else 0.0
+            score_10 = round(10.0 * correct_cnt / denom, 2) if total > 0 else 0.0
 
             weak_topics = []
             for cname, st in chap_acc.items():
