@@ -1,0 +1,11 @@
+.git
+.env
+__pycache__
+*.pyc
+.DS_Store
+bin/pdf_extract
+data/yexinh.db
+data/yexinh.db-wal
+data/yexinh.db-shm
+uploads
+backups

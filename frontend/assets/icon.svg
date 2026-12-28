@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFE8EC"/>
+      <stop offset="52%" stop-color="#FFF7DC"/>
+      <stop offset="100%" stop-color="#E5FAF4"/>
+    </linearGradient>
+    <linearGradient id="redGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#D93B4E"/>
+      <stop offset="100%" stop-color="#F16A63"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded App Tile -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Subtle Golden Border -->
+  <rect x="18" y="18" width="476" height="476" rx="96" fill="none" stroke="#F2B938" stroke-width="8" stroke-opacity="0.5"/>
+  <!-- Hoa Mai top-left -->
+  <g transform="translate(88,92) scale(1.9)">
+    <circle cx="0" cy="-10" r="7" fill="#F5C344"/>
+    <circle cx="9.5" cy="-3" r="7" fill="#F5C344"/>
+    <circle cx="6" cy="8.5" r="7" fill="#F5C344"/>
+    <circle cx="-6" cy="8.5" r="7" fill="#F5C344"/>
+    <circle cx="-9.5" cy="-3" r="7" fill="#F5C344"/>
+    <circle cx="0" cy="0" r="4.5" fill="#D93B4E"/>
+  </g>
+  <!-- Cute Microbe top-right -->
+  <g transform="translate(422,94)">
+    <circle cx="0" cy="0" r="24" fill="#6EE3C4" stroke="#18876B" stroke-width="5"/>
+    <circle cx="-7" cy="-2" r="3" fill="#3B2823"/>
+    <circle cx="7" cy="-2" r="3" fill="#3B2823"/>
+    <path d="M-5 5 Q0 10 5 5" fill="none" stroke="#3B2823" stroke-width="2.8" stroke-linecap="round"/>
+  </g>
+  <!-- Unified Little Goat Mascot (centered, scaled up cleanly) -->
+  <g transform="translate(36, 48) scale(4.0)">
+    <!-- Horns -->
+    <path d="M37 31 Q29 14 41 16 Q38 23 44 28 Z" fill="#E6C29F" stroke="#9C7351" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M73 31 Q81 14 69 16 Q72 23 66 28 Z" fill="#E6C29F" stroke="#9C7351" stroke-width="1.8" stroke-linejoin="round"/>
+    <!-- Ears -->
+    <ellipse cx="26" cy="43" rx="11" ry="6.5" transform="rotate(-22 26 43)" fill="#FFFDF9" stroke="#8C6D5A" stroke-width="2"/>
+    <ellipse cx="26" cy="44" rx="6.5" ry="3.2" transform="rotate(-22 26 44)" fill="#FAD2DC"/>
+    <ellipse cx="84" cy="43" rx="11" ry="6.5" transform="rotate(22 84 43)" fill="#FFFDF9" stroke="#8C6D5A" stroke-width="2"/>
+    <ellipse cx="84" cy="44" rx="6.5" ry="3.2" transform="rotate(22 84 44)" fill="#FAD2DC"/>
+    <!-- Fluffy Body -->
+    <ellipse cx="55" cy="84" rx="24" ry="18" fill="#FFFDF9" stroke="#8C6D5A" stroke-width="2"/>
+    <!-- Red Tet Scarf -->
+    <path d="M36 70 Q55 78 74 70 L76 77 Q55 85 34 77 Z" fill="url(#redGrad)" stroke="#A62131" stroke-width="1.4"/>
+    <circle cx="55" cy="77" r="3.6" fill="#F5C344"/>
+    <!-- Round Head -->
+    <ellipse cx="55" cy="50" rx="27" ry="23" fill="#FFFDF9" stroke="#8C6D5A" stroke-width="2"/>
+    <!-- Fluffy Wool Tuft -->
+    <path d="M41 29 Q46 21 53 26 Q58 19 64 26 Q70 23 70 30 Q62 34 55 32 Q47 34 41 29 Z" fill="#FFF7EA" stroke="#8C6D5A" stroke-width="1.6"/>
+    <!-- Rosy Cheeks -->
+    <ellipse cx="36" cy="58" rx="5.5" ry="3.4" fill="#F9B5C6" opacity="0.78"/>
+    <ellipse cx="74" cy="58" rx="5.5" ry="3.4" fill="#F9B5C6" opacity="0.78"/>
+    <!-- Cute Eyes -->
+    <circle cx="43" cy="51.5" r="3.6" fill="#3B2823"/>
+    <circle cx="44.3" cy="50.2" r="1.3" fill="#FFF"/>
+    <circle cx="67" cy="51.5" r="3.6" fill="#3B2823"/>
+    <circle cx="68.3" cy="50.2" r="1.3" fill="#FFF"/>
+    <!-- Nose & Smile -->
+    <path d="M52 56 L58 56 L55 59 Z" fill="#E88B9D"/>
+    <path d="M49 60.5 Q55 66.5 61 60.5" fill="none" stroke="#3B2823" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Red Envelope -->
+    <rect x="78" y="62" width="20" height="26" rx="4" fill="#D93B4E" stroke="#A62131" stroke-width="1.5"/>
+    <path d="M78 68 Q88 74 98 68" fill="none" stroke="#F5C344" stroke-width="1.8"/>
+    <circle cx="88" cy="73" r="3.3" fill="#F5C344"/>
+  </g>
+</svg>

@@ -1,0 +1,2 @@
+# Cross-platform PDF text extraction for Linux/Cloud hosting (macOS uses native PDFKit when available)
+pypdf>=4.0.0

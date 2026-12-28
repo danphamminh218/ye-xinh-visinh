@@ -1,0 +1,17 @@
+# Secrets & Runtime Data (NEVER commit secrets!)
+.env
+*.pyc
+__pycache__/
+.DS_Store
+
+# Runtime SQLite files & user uploads/backups (seed_yexinh.db IS tracked for portable cloud deploy)
+data/yexinh.db
+data/yexinh.db-wal
+data/yexinh.db-shm
+uploads/*
+!uploads/.gitkeep
+backups/*
+!backups/.gitkeep
+
+# macOS-only compiled binary (Linux cloud uses pypdf automatically)
+bin/pdf_extract
