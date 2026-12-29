@@ -16,6 +16,7 @@ COPY server.py ./
 COPY backend/ ./backend/
 COPY frontend/ ./frontend/
 COPY data/seed_yexinh.db ./data/seed_yexinh.db
+COPY data/advanced_300_questions.json ./data/advanced_300_questions.json
 
 # Ensure runtime directories and mount target exist
 RUN mkdir -p /app/data /app/uploads /app/backups /data

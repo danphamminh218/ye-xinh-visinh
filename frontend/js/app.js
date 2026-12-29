@@ -240,7 +240,7 @@ window.App = (() => {
     }
 
     currentRoute = TITLES[route] ? route : "dashboard";
-    if (pushHash) window.location.hash = `#${currentRoute}`;
+    if (pushHash || route !== currentRoute) window.location.hash = `#${currentRoute}`;
     document.getElementById("topbar-breadcrumb").textContent = TITLES[currentRoute] || "YÊ XINH";
     document.querySelectorAll(".nav-item").forEach((el) => {
       el.classList.toggle("active", el.dataset.route === currentRoute);
