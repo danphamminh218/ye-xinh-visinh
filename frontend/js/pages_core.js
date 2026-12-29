@@ -43,13 +43,14 @@ window.PagesCore = (() => {
           <div class="hero-badge">🧧 CHÚC MỪNG NĂM MỚI ĐINH MÙI 2027 • YÊ XINH EDTECH</div>
           <h1 class="hero-title">Chào ${API.esc(user?.display_name || "bạn")}, hôm nay ôn Vi sinh thật đỉnh nhé!</h1>
           <p class="hero-desc">
-            Ngân hàng <strong>${stats.total_questions} câu hỏi thật</strong> từ đề thi các năm Y20–Y25 & Giáo trình YDS,
+            Ngân hàng <strong>${stats.total_questions} câu hỏi chuẩn YDS</strong> (gồm <strong>${stats.hard_questions || 0} câu Vận dụng & Vận dụng cao</strong> mới biên soạn + đề thi gốc Y20–Y25),
             cùng khu vực chuyên sâu <strong>${abx.total_drugs} thuốc kháng sinh & ${abx.total_flashcards} flashcard</strong> giúp bạn hiểu sâu và nhớ lâu.
           </p>
           <div class="hero-actions">
             <button class="btn btn-primary" onclick="App.go('daily-quiz')">🔥 Làm Daily Quiz 50 câu</button>
+            <button class="btn btn-gold" onclick="PagesCore.startHardPack('hard', 50)">💀 Luyện Bộ Vận Dụng Cao</button>
             <button class="btn btn-mint" onclick="App.go('antibiotics')">💊 Học Thuốc Kháng Sinh</button>
-            <button class="btn btn-gold" onclick="App.go('past-exams')">📜 Làm lại Đề thi gốc</button>
+            <button class="btn btn-soft" onclick="App.go('past-exams')">📜 Đề thi gốc Y20–25</button>
           </div>
         </div>
         <div class="hero-art">
@@ -171,11 +172,29 @@ window.PagesCore = (() => {
   }
 
   function handleRecAction(act) {
-    if (act.startsWith("practice:")) {
+    if (act === "hard-pack") {
+      startHardPack("hard", 50);
+    } else if (act.startsWith("practice:")) {
       quickPracticeChapter(Number(act.split(":")[1]), "study");
     } else {
       App.go(act);
     }
+  }
+
+  function startHardPack(filterType = "hard", count = 50) {
+    const isExtreme = filterType === "van_dung_cao";
+    QuizEngine.openModeSelector({
+      title: isExtreme ? `Thử thách Vận dụng cao — Cực khó (${count} câu)` : `Bộ Câu Hỏi Khó: Vận dụng & Vận dụng cao (${count} câu)`,
+      subtitle: isExtreme
+        ? "100% câu hỏi mức Vận dụng cao tích hợp đa cơ chế, tình huống lâm sàng & bẫy đề thi YDS xuyên suốt cả 4 bài."
+        : "Tổng hợp câu hỏi mức Vận dụng & Vận dụng cao mới biên soạn bám sát Slide & Giáo trình YDS cả 4 bài (có lời giải chi tiết từng phương án A–D).",
+      badge: isExtreme ? "VẬN DỤNG CAO" : "BỘ 300 CÂU NÂNG CAO",
+      countLabel: `Tối đa ${count} câu`,
+      timeLabel: `~${Math.max(15, Math.round(count * 0.8))} phút (Exam Mode)`,
+      backRoute: "practice",
+      endpoint: "/api/practice/lesson",
+      payload: { chapter_id: null, filter_type: filterType, count },
+    });
   }
 
   /* ==================== 2. PAST EXAMS (TÁI TẠO ĐỀ GỐC) ==================== */
@@ -326,7 +345,11 @@ window.PagesCore = (() => {
         <div>
           <div class="hero-badge">🧬 ÔN TẬP CHỦ ĐỘNG • MÔN → CHƯƠNG → BÀI → CHỦ ĐỀ</div>
           <h1 class="hero-title">Ôn Tập Theo Từng Bài Học Vi Sinh</h1>
-          <p class="hero-desc">Chọn chương/bài muốn ôn với đủ 7 chế độ lọc thông minh (Toàn bộ, Đề cũ, AI mở rộng, Ngẫu nhiên, Câu sai, Vận dụng, Phân biệt) cùng Study Mode & Exam Mode.</p>
+          <p class="hero-desc">Chọn chương/bài muốn ôn với đủ 8 chế độ lọc chuyên sâu (bao gồm riêng Bộ Vận dụng & Vận dụng cao, Đề cũ, Câu sai, Lâm sàng, Phân biệt dễ nhầm) cùng Practice Mode & Exam Mode.</p>
+          <div class="hero-actions">
+            <button class="btn btn-primary" onclick="PagesCore.startHardPack('hard', 50)">🔥 Luyện 50 câu Vận dụng & Vận dụng cao (4 bài)</button>
+            <button class="btn btn-gold" onclick="PagesCore.startHardPack('van_dung_cao', 40)">💀 Thử thách 40 câu Vận dụng cao</button>
+          </div>
         </div>
         <div class="hero-art">${Mascots.microbe("vibrio", 48)}${Mascots.goat("microscope", 104)}</div>
       </div>
@@ -359,15 +382,16 @@ window.PagesCore = (() => {
             <div class="grid grid-2" style="gap:8px;margin-bottom:10px">
               <select id="prac-filter-${c.id}" class="select" style="font-size:12.5px">
                 <option value="all">1. Toàn bộ câu hỏi của bài</option>
-                <option value="original">2. Chỉ câu hỏi từ Đề thi cũ & Sách</option>
-                <option value="ai">3. Chỉ câu hỏi Mở rộng / AI</option>
-                <option value="random">4. Trộn ngẫu nhiên</option>
-                <option value="wrong">5. Câu từng trả lời SAI</option>
-                <option value="application">6. Câu hỏi Vận dụng lâm sàng</option>
-                <option value="distinction">7. Câu hỏi Phân biệt dễ nhầm</option>
+                <option value="hard">2. 🔥 Chỉ câu Vận dụng & Vận dụng cao (Khó)</option>
+                <option value="van_dung_cao">3. 💀 Riêng câu Vận dụng cao (Cực khó)</option>
+                <option value="original">4. Chỉ câu hỏi từ Đề thi cũ & Sách</option>
+                <option value="random">5. Trộn ngẫu nhiên</option>
+                <option value="wrong">6. Câu từng trả lời SAI</option>
+                <option value="application">7. Câu hỏi Vận dụng lâm sàng</option>
+                <option value="distinction">8. Câu hỏi Phân biệt dễ nhầm</option>
               </select>
               <div class="flex gap-sm">
-                <input id="prac-cnt-${c.id}" type="number" class="input" value="20" min="5" max="100" title="Số câu hỏi" style="font-size:12.5px" />
+                <input id="prac-cnt-${c.id}" type="number" class="input" value="25" min="5" max="150" title="Số câu hỏi" style="font-size:12.5px" />
                 <span class="text-small" style="white-space:nowrap">câu hỏi</span>
               </div>
             </div>
@@ -498,7 +522,7 @@ window.PagesCore = (() => {
     root.innerHTML = `
       <div class="hero-banner">
         <div>
-          <div class="hero-badge">🧪 MOCK EXAM & AI EXAM BUILDER • ĐỀ LUYỆN TẬP MÔ PHỎNG</div>
+          <div class="hero-badge">🧪 MOCK EXAM BUILDER • ĐỀ LUYỆN TẬP MÔ PHỎNG</div>
           <h1 class="hero-title">Tạo Đề Thi Thử Mô Phỏng Theo Cấu Trúc Thực Tế</h1>
           <p class="hero-desc">
             Tùy chỉnh số lượng câu (20 / 50 / 100 / tùy ý), thời gian đếm ngược, phạm vi chương, tỷ lệ câu gốc vs câu mở rộng và mức độ tư duy Bloom.
@@ -509,10 +533,10 @@ window.PagesCore = (() => {
       </div>
 
       <div class="grid grid-3 mb-2">
-        <div class="card card-rose card-interactive" role="button" tabindex="0" style="cursor:pointer" onclick="PagesCore.quickMock(30, 20, 'Thi thử Giữa kỳ 30% (30 câu / 20 phút)')">
-          <span class="badge badge-red">Preset 1</span>
-          <h3 style="margin:8px 0 4px">Đề Giữa kỳ nhanh (30 câu)</h3>
-          <p class="text-small">20 phút • Trộn 70% đề cũ + 30% mở rộng/phân biệt.</p>
+        <div class="card card-rose card-interactive" role="button" tabindex="0" style="cursor:pointer" onclick="PagesCore.quickMock(50, 35, 'Thử Thách Vận Dụng & Vận Dụng Cao (50 câu / 35 phút)', ['van_dung', 'van_dung_cao'], 0)">
+          <span class="badge badge-red">🔥 Preset Khó</span>
+          <h3 style="margin:8px 0 4px">Thử thách Vận dụng cao (50 câu)</h3>
+          <p class="text-small">35 phút • 100% câu Vận dụng & Vận dụng cao toàn 4 bài.</p>
         </div>
         <div class="card card-gold card-interactive" role="button" tabindex="0" style="cursor:pointer" onclick="PagesCore.quickMock(50, 35, 'Thi thử Cuối kỳ chuẩn (50 câu / 35 phút)')">
           <span class="badge badge-gold">Preset 2</span>
@@ -545,8 +569,8 @@ window.PagesCore = (() => {
               </div>
             </div>
             <div class="field">
-              <label>Tỷ lệ câu Gốc (Đề cũ + Giáo trình): <strong id="mk-ratio-lbl">70%</strong> (còn lại: Mở rộng/AI)</label>
-              <input id="mk-ratio" type="range" min="0" max="100" value="70" oninput="document.getElementById('mk-ratio-lbl').textContent=this.value+'%'" />
+              <label>Tỷ lệ câu Gốc (Đề cũ + Giáo trình): <strong id="mk-ratio-lbl">50%</strong> (còn lại: Bộ Nâng cao / Mở rộng)</label>
+              <input id="mk-ratio" type="range" min="0" max="100" value="50" oninput="document.getElementById('mk-ratio-lbl').textContent=this.value+'%'" />
             </div>
           </div>
           <div>
@@ -571,7 +595,7 @@ window.PagesCore = (() => {
       </div>`;
   }
 
-  function quickMock(count, time_limit_min, title) {
+  function quickMock(count, time_limit_min, title, difficulties = [], original_ratio = 50) {
     QuizEngine.openModeSelector({
       title,
       subtitle: "Đề luyện tập mô phỏng — chọn Practice Mode để học & kiểm tra đáp án ngay, hoặc Exam Mode để thi bấm giờ thật.",
@@ -580,7 +604,7 @@ window.PagesCore = (() => {
       timeLabel: `${time_limit_min} phút (Exam Mode)`,
       backRoute: "mock-exam",
       endpoint: "/api/mock-exam/create",
-      payload: { title, count, time_limit_min, original_ratio: 70 },
+      payload: { title, count, time_limit_min, original_ratio, difficulties },
     });
   }
 
@@ -588,12 +612,12 @@ window.PagesCore = (() => {
     const title = document.getElementById("mk-title")?.value.trim() || "Đề Thi Thử Vi Sinh";
     const count = Number(document.getElementById("mk-count")?.value || 50);
     const time_limit_min = Number(document.getElementById("mk-time")?.value || 35);
-    const original_ratio = Number(document.getElementById("mk-ratio")?.value || 70);
+    const original_ratio = Number(document.getElementById("mk-ratio")?.value || 50);
     const chapter_ids = Array.from(document.querySelectorAll("#mk-chaps input:checked")).map((i) => Number(i.value));
     const difficulties = Array.from(document.querySelectorAll("#mk-diffs input:checked")).map((i) => i.value);
     QuizEngine.openModeSelector({
       title,
-      subtitle: `Đề tùy chỉnh ${count} câu (${original_ratio}% đề gốc + ${100 - original_ratio}% mở rộng/AI) — chọn Practice Mode hoặc Exam Mode bên dưới.`,
+      subtitle: `Đề tùy chỉnh ${count} câu (${original_ratio}% đề gốc + ${100 - original_ratio}% mở rộng/nâng cao) — chọn Practice Mode hoặc Exam Mode bên dưới.`,
       badge: "MOCK EXAM TÙY CHỈNH",
       countLabel: `${count} câu`,
       timeLabel: `${time_limit_min} phút (Exam Mode)`,
@@ -604,7 +628,7 @@ window.PagesCore = (() => {
   }
 
   return {
-    renderDashboard, discardSession, handleRecAction,
+    renderDashboard, discardSession, handleRecAction, startHardPack,
     renderPastExams, filterPastExams, startPastExam, startPastPractice,
     renderPractice, startLessonPractice, quickPracticeChapter,
     renderDailyQuiz, startDailyMode, regenDailyQuiz,

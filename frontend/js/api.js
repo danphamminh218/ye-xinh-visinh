@@ -111,11 +111,11 @@ window.API = (() => {
   const SOURCE_LABELS = {
     original: ["Đề thi gốc", "badge-red"],
     textbook: ["Giáo trình YDS", "badge-mint"],
-    ai_similar: ["AI Tương tự", "badge-lav"],
-    ai_variation: ["AI Biến thể", "badge-lav"],
-    ai_expansion: ["AI Mở rộng", "badge-sky"],
-    ai_application: ["AI Vận dụng", "badge-gold"],
-    ai_distinction: ["AI Phân biệt", "badge-red"],
+    ai_similar: ["Tương tự đề cũ", "badge-lav"],
+    ai_variation: ["Biến thể nâng cao", "badge-lav"],
+    ai_expansion: ["Mở rộng YDS", "badge-sky"],
+    ai_application: ["Vận dụng lâm sàng", "badge-gold"],
+    ai_distinction: ["Phân biệt dễ nhầm", "badge-red"],
   };
 
   const DIFF_LABELS = {

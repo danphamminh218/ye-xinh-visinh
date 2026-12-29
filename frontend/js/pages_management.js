@@ -190,7 +190,7 @@ window.PagesMgmt = (() => {
       exam_title: title,
     });
     if (!res.ok) { API.toast(res.data.error || "Không trích xuất được câu hỏi", "err"); return; }
-    API.toast(`${res.data.message} Vào mục Phòng Lab AI → Hàng chờ duyệt để kiểm tra nhé!`, "ok");
+    API.toast(`${res.data.message} Vào mục Ngân hàng Câu hỏi (lọc Đang chờ duyệt) để kiểm tra và duyệt nhé!`, "ok");
   }
 
   async function deleteDocument(did) {
@@ -200,306 +200,17 @@ window.PagesMgmt = (() => {
     renderDocuments();
   }
 
-  /* ==================== 2. AI QUESTION GENERATOR & PENDING REVIEW ==================== */
-  async function renderAIGenerator() {
-    const root = document.getElementById("page-root");
-    const [stRes, pendRes, curRes] = await Promise.all([
-      API.get("/api/ai/status"), API.get("/api/ai/pending"), API.get("/api/curriculum"),
-    ]);
-    if (!stRes.ok) { root.innerHTML = API.renderError("Không tải được Phòng Lab AI."); return; }
-    const ai = stRes.data.ai_status || {};
-    const style = stRes.data.exam_style || {};
-    const pending = pendRes.data.questions || [];
-    const chaps = curRes.data.subjects?.[0]?.chapters || [];
-    const isAdmin = App.isAdmin();
-
-    root.innerHTML = `
-      <div class="hero-banner ai-hero">
-        <div>
-          <div class="hero-badge">🔬 PHÒNG LAB AI VI SINH • TÍCH HỢP TRỰC TIẾP TRÊN WEB</div>
-          <h1 class="hero-title">Phòng Lab AI — Tự Động Phát Triển Câu Hỏi Mới</h1>
-          <p class="hero-desc">
-            Gồm cả <strong>Bộ sinh câu tự động 0 token</strong> (chạy ngay không cần API key từ kho 105 Thuốc Kháng Sinh YDS)
-            và <strong>Gemini / OpenAI AI thật</strong> (khai thác toàn bộ Slide, Giáo trình & Đề cũ). Quyền sinh câu được khóa riêng cho <strong>Admin</strong> để bảo vệ token của bạn!
-          </p>
-          <div class="hero-actions">
-            <button class="btn btn-mint btn-lg" onclick="PagesMgmt.startAIPractice()">🎯 Luyện ngay Bộ Câu Hỏi AI (Practice / Exam Mode)</button>
-          </div>
-        </div>
-        <div class="hero-art">${Mascots.goat("magnifying", 114)}${Mascots.microbe("virus", 46)}</div>
-      </div>
-
-      <div class="grid grid-2 mb-2">
-        <div class="card ${ai.configured ? "card-mint" : "card-gold"}">
-          <div class="flex-between mb-1">
-            <div>
-              <h3 style="margin:0">${ai.configured ? `✅ Đã kích hoạt AI (${ai.provider.toUpperCase()} • ${ai.model})` : "🔌 Chưa gắn Gemini / OpenAI API Key"}</h3>
-              <p class="text-small" style="margin:4px 0 0">
-                ${ai.configured
-                  ? "Khóa API được lưu an toàn & bền vững trên ổ cứng server (/data/.env), chỉ Admin được gọi để bảo vệ hạn mức token."
-                  : "Dán GEMINI_API_KEY miễn phí ngay bên dưới — lưu vĩnh viễn trên server, không cần mở Railway Dashboard!"}
-              </p>
-            </div>
-            ${isAdmin && ai.configured ? `
-              <div class="flex-wrap" style="gap:6px">
-                <button id="ai-test-btn" class="btn btn-mint btn-sm" onclick="PagesMgmt.testAIConnection()">⚡ Test kết nối</button>
-                <button class="btn btn-soft btn-sm" onclick="App.go('admin')">⚙️ Đổi Key</button>
-              </div>` : ""}
-          </div>
-          ${isAdmin && !ai.configured ? `
-            <div class="mt-2" style="background:#fff;padding:12px;border-radius:14px;border:1px solid var(--border)">
-              <div class="flex-between mb-1">
-                <strong style="font-size:12.8px">🚀 Bật Gemini AI ngay tại đây (1 lần dùng mãi):</strong>
-                <a class="btn btn-ghost btn-sm" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">🔑 Lấy Key miễn phí ↗</a>
-              </div>
-              <div class="grid grid-2" style="gap:8px">
-                <input id="inline-ai-key" type="password" class="input" placeholder="Dán GEMINI_API_KEY (AIza...)..." />
-                <div class="flex gap-sm">
-                  <input id="inline-ai-model" class="input" value="gemini-2.5-flash" />
-                  <button id="inline-ai-save-btn" class="btn btn-primary btn-sm" style="white-space:nowrap" onclick="PagesMgmt.quickSaveGeminiKey()">🔒 Lưu & Bật AI</button>
-                </div>
-              </div>
-            </div>` : ""}
-          ${!isAdmin ? `
-            <div class="flex-between mt-2">
-              <span class="text-small">🔒 Chỉ <strong>Quản trị viên (Admin)</strong> mới có quyền cấu hình key và bấm tạo câu hỏi mới để bảo vệ token.</span>
-              <button class="btn btn-soft btn-sm" onclick="App.openAuthModal()">🔑 Đăng nhập Admin</button>
-            </div>` : ""}
-        </div>
-
-        <div class="card card-lav">
-          <h3 style="margin:0 0 6px">📈 Hồ sơ Phong cách Đề thi YDS (Tự học từ ${style.sample_count || 0} câu gốc)</h3>
-          <div class="flex-wrap" style="gap:8px;font-size:12.8px">
-            <span class="badge badge-sky">Độ dài TB: ${style.avg_stem_len || 0} ký tự</span>
-            <span class="badge badge-gold">Tình huống lâm sàng: ${style.clinical_ratio || 0}%</span>
-            <span class="badge badge-red">Câu dạng NGOẠI TRỪ / SAI: ${style.negation_ratio || 0}%</span>
-          </div>
-          ${isAdmin ? `
-            <div class="mt-2" style="background:#fff;padding:12px;border-radius:14px;border:1px solid #D7CEFA">
-              <div style="font-weight:800;font-size:13px;color:#5238C2;margin-bottom:6px">⚡ Bộ sinh câu tự động Miễn phí (0 token • Không cần API key)</div>
-              <div class="flex-wrap" style="gap:8px">
-                <select id="free-gen-focus" class="select" style="flex:1;min-width:160px;padding:7px 10px;font-size:12.8px">
-                  <option value="mixed">Tổng hợp 4 dạng (Tên thuốc + Cơ chế + ADR + Phổ)</option>
-                  <option value="drug_to_group">Nhận diện Tên thuốc → Nhóm kháng sinh</option>
-                  <option value="mech_to_group">Cơ chế tác dụng → Nhóm kháng sinh</option>
-                  <option value="adr_to_group">Tác dụng phụ (ADR) kinh điển → Nhóm</option>
-                  <option value="spectrum_to_group">Phổ kháng khuẩn đặc trưng → Nhóm</option>
-                </select>
-                <select id="free-gen-cnt" class="select" style="width:92px;padding:7px 10px;font-size:12.8px">
-                  <option value="5">5 câu</option>
-                  <option value="10" selected>10 câu</option>
-                  <option value="20">20 câu</option>
-                  <option value="30">30 câu</option>
-                </select>
-                <button id="free-gen-btn" class="btn btn-mint btn-sm" onclick="PagesMgmt.runFreeGenerate()">⚡ Sinh ngay (0 token)</button>
-              </div>
-            </div>` : ""}
-        </div>
-      </div>
-
-      ${isAdmin ? `
-      <div class="card mb-3">
-        <h3 style="margin:0 0 12px">🧪 Bảng điều khiển Gemini / OpenAI AI (Mở rộng toàn bộ 4 Bài từ Slide & Giáo trình)</h3>
-        <div class="grid grid-3">
-          <div class="field">
-            <label>Nguồn dữ liệu khai thác</label>
-            <select id="ai-scope" class="select">
-              <option value="all">Toàn bộ nguồn (Đề cũ + Slide + Giáo trình)</option>
-              <option value="past_exams">Chỉ Đề thi các năm trước</option>
-              <option value="slides">Chỉ Slide bài giảng</option>
-              <option value="textbook">Chỉ Giáo trình Vi sinh YDS</option>
-              <option value="antibiotic">Tài liệu Thuốc Kháng Sinh 2026</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Phạm vi Chương / Bài</label>
-            <select id="ai-chap" class="select">
-              <option value="">Toàn môn Vi sinh đại cương</option>
-              ${chaps.map((c) => `<option value="${c.id}">${API.esc(c.name)}</option>`).join("")}
-            </select>
-          </div>
-          <div class="field">
-            <label>Số lượng câu cần tạo (tối đa 30/lần)</label>
-            <div class="flex gap-sm">
-              <select id="ai-cnt-sel" class="select" onchange="document.getElementById('ai-cnt').value=this.value">
-                <option value="5">5 câu</option>
-                <option value="10" selected>10 câu</option>
-                <option value="20">20 câu</option>
-                <option value="30">30 câu</option>
-              </select>
-              <input id="ai-cnt" type="number" class="input" value="10" min="1" max="30" style="width:76px" />
-            </div>
-          </div>
-        </div>
-
-        <div class="grid grid-2">
-          <div class="field">
-            <label>Phương thức AI phát triển câu hỏi (5 phương thức chuẩn)</label>
-            <select id="ai-method" class="select">
-              <option value="ai_similar">A. Similar Questions — Câu hỏi tương tự đề cũ</option>
-              <option value="ai_variation">B. Question Variations — Biến thể / Đảo câu hỏi / Ngoại lệ</option>
-              <option value="ai_expansion" selected>C. Knowledge Expansion — Mở rộng kiến thức Slide/Sách chưa ra thi</option>
-              <option value="ai_application">D. Application Questions — Vận dụng tình huống lâm sàng Y khoa</option>
-              <option value="ai_distinction">E. Distinction Questions — Phân biệt kiến thức dễ nhầm lẫn</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Mức độ nhận thức Bloom & Tỷ lệ % mong muốn</label>
-            <div id="ai-diffs" class="grid grid-2" style="gap:6px;margin-top:4px">
-              <label style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px"><input type="checkbox" value="nhan_biet" checked /> Nhận biết <input id="ai-r-nhan_biet" type="number" class="input" value="20" min="0" max="100" style="width:58px;padding:3px 6px;font-size:12px" />%</label>
-              <label style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px"><input type="checkbox" value="thong_hieu" checked /> Thông hiểu <input id="ai-r-thong_hieu" type="number" class="input" value="35" min="0" max="100" style="width:58px;padding:3px 6px;font-size:12px" />%</label>
-              <label style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px"><input type="checkbox" value="van_dung" checked /> Vận dụng <input id="ai-r-van_dung" type="number" class="input" value="30" min="0" max="100" style="width:58px;padding:3px 6px;font-size:12px" />%</label>
-              <label style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px"><input type="checkbox" value="van_dung_cao" /> VD cao <input id="ai-r-van_dung_cao" type="number" class="input" value="15" min="0" max="100" style="width:58px;padding:3px 6px;font-size:12px" />%</label>
-            </div>
-          </div>
-        </div>
-
-        <div class="flex-wrap mt-1" style="gap:10px">
-          <button id="ai-gen-btn" class="btn btn-primary btn-lg" onclick="PagesMgmt.runAIGenerate()">✨ Khởi chạy AI Tạo Câu Hỏi (Lưu vào Hàng chờ Kiểm duyệt)</button>
-        </div>
-      </div>` : ""}
-
-      <div class="card">
-        <div class="flex-between mb-2">
-          <div>
-            <h3 style="margin:0">🔎 Hàng chờ Kiểm duyệt Câu hỏi (${pending.length} câu đang chờ duyệt)</h3>
-            <p class="text-small" style="margin:2px 0 0">Xem trước nội dung, đáp án, lời giải và nguồn tham khảo; chỉnh sửa trực tiếp rồi Duyệt vào ngân hàng chính thức hoặc Từ chối.</p>
-          </div>
-          <div class="flex-wrap" style="gap:8px">
-            <span class="badge badge-gold">Không tự động duyệt</span>
-            ${isAdmin && pending.length > 0 ? `<button class="btn btn-mint btn-sm" onclick="PagesMgmt.approveAllPending(${pending.length})">✅ Duyệt tất cả (${pending.length} câu)</button>` : ""}
-          </div>
-        </div>
-        ${pending.length ? pending.map((q) => `
-          <div class="card card-soft mb-2">
-            <div class="flex-between mb-1">
-              <div class="flex-wrap" style="gap:6px">
-                <span class="badge badge-gold">ID #${q.id} • Chờ duyệt</span>
-                ${API.sourceBadge(q.source_type)}
-                ${API.diffBadge(q.difficulty)}
-                ${q.chapter_name ? `<span class="badge badge-gray">${API.esc(q.chapter_name)}</span>` : ""}
-              </div>
-              <div class="flex-wrap" style="gap:6px">
-                ${App.isAdmin() ? `
-                  <button class="btn btn-soft btn-sm" onclick="PagesMgmt.openEditQuestionModal(${q.id}, 'ai-generator')">✏️ Sửa</button>
-                  <button class="btn btn-mint btn-sm" onclick="PagesMgmt.decidePending(${q.id}, 'approve')">✅ Duyệt vào Ngân hàng</button>
-                  <button class="btn btn-danger btn-sm" onclick="PagesMgmt.decidePending(${q.id}, 'reject')">❌ Từ chối</button>`
-                : `<span class="badge badge-gray">🔒 Chờ Quản trị viên kiểm duyệt</span>`}
-              </div>
-            </div>
-            <div style="font-weight:700;margin:8px 0">${API.fmtRich(q.stem)}</div>
-            <div class="grid grid-2" style="gap:6px">
-              ${(q.options || []).map((o) => `
-                <div style="padding:7px 10px;border-radius:10px;font-size:13px;background:${o.key === q.correct_option_key ? "var(--sage-soft)" : "#fff"};border:1px solid ${o.key === q.correct_option_key ? "var(--sage)" : "var(--border)"}">
-                  <strong>${o.key}.</strong> ${API.esc(o.text)} ${o.key === q.correct_option_key ? "✅" : ""}
-                </div>`).join("")}
-            </div>
-            <div class="text-small mt-1"><strong>Giải thích:</strong> ${API.esc(q.explanation || "(Chưa có)")}</div>
-            <div class="text-small">📚 <strong>Nguồn:</strong> ${API.esc(q.source_reference || "")}</div>
-          </div>`).join("") : `<div style="text-align:center;padding:24px">${Mascots.goat("happy", 76)}<p class="text-muted">Không có câu hỏi nào đang chờ kiểm duyệt!</p></div>`}
-      </div>`;
-  }
-
-  async function runAIGenerate() {
-    const btn = document.getElementById("ai-gen-btn");
-    btn.disabled = true;
-    btn.textContent = "⏳ AI đang phân tích tài liệu và tạo câu hỏi...";
-    const difficulties = Array.from(document.querySelectorAll("#ai-diffs input[type=checkbox]:checked")).map((i) => i.value);
-    const difficulty_ratios = {};
-    difficulties.forEach((d) => {
-      difficulty_ratios[d] = Number(document.getElementById("ai-r-" + d)?.value || 25);
-    });
-    const res = await API.post("/api/ai/generate", {
-      source_scope: document.getElementById("ai-scope").value,
-      chapter_id: document.getElementById("ai-chap").value || null,
-      count: Number(document.getElementById("ai-cnt").value || 10),
-      method: document.getElementById("ai-method").value,
-      difficulties: difficulties.length ? difficulties : ["thong_hieu", "van_dung"],
-      difficulty_ratios,
-    });
-    btn.disabled = false;
-    btn.textContent = "✨ Khởi chạy AI Tạo Câu Hỏi (Lưu vào Hàng chờ Kiểm duyệt)";
-    if (!res.ok) {
-      API.toast(res.data.error || "Không thể gọi AI", "err");
-      return;
-    }
-    API.toast(res.data.message, "ok");
-    renderAIGenerator();
-  }
-
-  async function quickSaveGeminiKey() {
-    const key = document.getElementById("inline-ai-key")?.value.trim() || "";
-    const model = document.getElementById("inline-ai-model")?.value.trim() || "gemini-2.5-flash";
-    if (!key) { API.toast("Vui lòng dán GEMINI_API_KEY trước khi bấm Lưu!", "err"); return; }
-    const btn = document.getElementById("inline-ai-save-btn");
-    if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang lưu..."; }
-    const res = await API.post("/api/admin/ai-config", { provider: "gemini", model, api_key: key });
-    if (!res.ok) {
-      if (btn) { btn.disabled = false; btn.textContent = "🔒 Lưu & Bật AI"; }
-      API.toast(res.data.error || "Lưu cấu hình thất bại", "err");
-      return;
-    }
-    API.toast("Đã lưu Gemini Key vĩnh viễn! Đang kiểm tra kết nối...", "ok");
-    const testRes = await API.post("/api/admin/ai-test", {});
-    if (testRes.ok) API.toast(testRes.data.message, "ok");
-    else API.toast(testRes.data.error || "Đã lưu key nhưng kiểm tra kết nối báo lỗi", "err");
-    renderAIGenerator();
-  }
-
-  async function testAIConnection() {
-    const btn = document.getElementById("ai-test-btn");
-    if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang thử..."; }
-    const res = await API.post("/api/admin/ai-test", {});
-    if (btn) { btn.disabled = false; btn.textContent = "⚡ Test kết nối"; }
-    if (res.ok) API.toast(res.data.message, "ok");
-    else API.toast(res.data.error || "Kiểm tra kết nối thất bại", "err");
-  }
-
-  async function runFreeGenerate() {
-    const btn = document.getElementById("free-gen-btn");
-    if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang sinh..."; }
-    const focus = document.getElementById("free-gen-focus")?.value || "mixed";
-    const count = Number(document.getElementById("free-gen-cnt")?.value || 10);
-    const res = await API.post("/api/ai/generate-free", { focus, count });
-    if (btn) { btn.disabled = false; btn.textContent = "⚡ Sinh ngay (0 token)"; }
-    if (!res.ok) { API.toast(res.data.error || "Không sinh được câu mới", "err"); return; }
-    API.toast(res.data.message, "ok");
-    renderAIGenerator();
-  }
-
-  async function approveAllPending(cnt) {
-    if (!confirm(`Duyệt tất cả ${cnt} câu đang chờ vào Ngân hàng câu hỏi chính thức?`)) return;
-    const res = await API.post("/api/ai/pending/approve-all", {});
-    if (res.ok) { API.toast(res.data.message, "ok"); renderAIGenerator(); }
-    else API.toast(res.data.error || "Không thể duyệt hàng loạt", "err");
-  }
-
-  function startAIPractice() {
-    const chap = document.getElementById("ai-chap")?.value || null;
-    const count = Number(document.getElementById("ai-cnt")?.value || 20);
-    QuizEngine.openModeSelector({
-      title: `Bộ Câu Hỏi Phát Triển AI (${count} câu)`,
-      subtitle: "Luyện tập các câu hỏi mở rộng, biến thể, vận dụng lâm sàng và phân biệt kiến thức dễ nhầm với đầy đủ Practice Mode & Exam Mode.",
-      badge: "AI QUESTION SET",
-      countLabel: `Tối đa ${count} câu`,
-      timeLabel: `~${Math.max(10, Math.round(count * 0.8))} phút (Exam Mode)`,
-      backRoute: "ai-generator",
-      endpoint: "/api/ai/practice",
-      payload: { chapter_id: chap ? Number(chap) : null, count, include_pending: false },
-    });
-  }
-
-  async function decidePending(qid, decision) {
-    const res = await API.post(`/api/ai/pending/${qid}/decision`, { decision });
+  async function approvePendingQuestion(qid) {
+    const res = await API.post(`/api/ai/pending/${qid}/decision`, { decision: "approve" });
     if (res.ok) {
-      API.toast(decision === "approve" ? "Đã duyệt câu hỏi vào Ngân hàng chính thức! ✅" : "Đã từ chối câu hỏi.", "ok");
-      renderAIGenerator();
+      API.toast("Đã duyệt câu hỏi vào Ngân hàng chính thức! ✅", "ok");
+      loadQuestionBankList();
     } else {
       API.toast(res.data.error || "Không đủ quyền kiểm duyệt", "err");
     }
   }
 
-  /* ==================== 3. QUESTION BANK (WITH PAGINATION & RBAC) ==================== */
+  /* ==================== 2. QUESTION BANK (WITH PAGINATION & RBAC) ==================== */
   let qbState = { q: "", chapter_id: "", source_type: "", difficulty: "", year: "", attempted: "", review_status: "approved", page: 1, pageSize: 25 };
 
   async function renderQuestionBank() {
@@ -532,11 +243,11 @@ window.PagesMgmt = (() => {
             <option value="">Tất cả nguồn</option>
             <option value="original" ${qbState.source_type === "original" ? "selected" : ""}>Đề thi gốc (Original)</option>
             <option value="textbook" ${qbState.source_type === "textbook" ? "selected" : ""}>Giáo trình YDS</option>
-            <option value="ai_similar" ${qbState.source_type === "ai_similar" ? "selected" : ""}>AI Similar</option>
-            <option value="ai_variation" ${qbState.source_type === "ai_variation" ? "selected" : ""}>AI Variation</option>
-            <option value="ai_expansion" ${qbState.source_type === "ai_expansion" ? "selected" : ""}>AI Expansion</option>
-            <option value="ai_application" ${qbState.source_type === "ai_application" ? "selected" : ""}>AI Application</option>
-            <option value="ai_distinction" ${qbState.source_type === "ai_distinction" ? "selected" : ""}>AI Distinction</option>
+            <option value="ai_application" ${qbState.source_type === "ai_application" ? "selected" : ""}>Vận dụng lâm sàng</option>
+            <option value="ai_distinction" ${qbState.source_type === "ai_distinction" ? "selected" : ""}>Phân biệt dễ nhầm</option>
+            <option value="ai_expansion" ${qbState.source_type === "ai_expansion" ? "selected" : ""}>Mở rộng YDS</option>
+            <option value="ai_variation" ${qbState.source_type === "ai_variation" ? "selected" : ""}>Biến thể nâng cao</option>
+            <option value="ai_similar" ${qbState.source_type === "ai_similar" ? "selected" : ""}>Tương tự đề cũ</option>
           </select>
           <select id="qb-diff" class="select" onchange="PagesMgmt.qbFilter()">
             <option value="">Tất cả độ khó</option>
@@ -637,6 +348,7 @@ window.PagesMgmt = (() => {
             </div>
             ${isAdmin ? `
             <div class="flex-wrap" style="gap:5px">
+              ${q.review_status === "pending_review" ? `<button class="btn btn-mint btn-sm" onclick="PagesMgmt.approvePendingQuestion(${q.id})">✅ Duyệt</button>` : ""}
               <button class="btn btn-soft btn-sm" onclick="PagesMgmt.openEditQuestionModal(${q.id}, 'question-bank')">✏️ Sửa</button>
               <button class="btn btn-danger btn-sm" onclick="PagesMgmt.deleteQuestion(${q.id})" aria-label="Xóa câu hỏi">🗑</button>
             </div>` : ""}
@@ -888,14 +600,15 @@ window.PagesMgmt = (() => {
     }
     if (!adRes.ok) { root.innerHTML = API.renderError(adRes.data.error || "Lỗi tải trang Quản trị."); return; }
 
-    const { users = [], ai_status: ai = {}, backups = [], counts = {} } = adRes.data;
+    const { users = [], backups = [], counts = {}, difficulty_counts: dc = {} } = adRes.data;
     const subjects = curRes.data.subjects || [];
+    const totalApproved = Math.max(1, counts.questions_approved || 1);
 
     root.innerHTML = `
       <div class="flex-between mb-2">
         <div>
           <h1 style="margin:0;font-family:var(--font-display)">⚙️ Quản Trị Hệ Thống YÊ XINH</h1>
-          <p class="text-small" style="margin:2px 0 0">Quản lý cấu trúc môn học, cấu hình AI API phía server (.env), sao lưu dữ liệu và phân quyền tài khoản.</p>
+          <p class="text-small" style="margin:2px 0 0">Quản lý cấu trúc môn học, ngân hàng câu hỏi nâng cao, sao lưu dữ liệu và phân quyền tài khoản.</p>
         </div>
         <div class="flex-wrap">
           <button class="btn btn-soft" onclick="PagesMgmt.syncAntibiotics()">🔄 Đồng bộ Tài liệu Kháng Sinh</button>
@@ -904,7 +617,7 @@ window.PagesMgmt = (() => {
       </div>
 
       <div class="grid grid-4 mb-2">
-        <div class="stat-card"><div class="stat-icon red">📚</div><div><div class="stat-val">${counts.questions_approved || 0}</div><div class="stat-label">Câu đã duyệt (+${counts.questions_pending || 0} chờ)</div></div></div>
+        <div class="stat-card"><div class="stat-icon red">📚</div><div><div class="stat-val">${counts.questions_approved || 0}</div><div class="stat-label">Câu chính thức (+${counts.questions_pending || 0} chờ)</div></div></div>
         <div class="stat-card"><div class="stat-icon mint">📂</div><div><div class="stat-val">${counts.documents || 0}</div><div class="stat-label">Tài liệu (${counts.past_exams || 0} đề cũ)</div></div></div>
         <div class="stat-card"><div class="stat-icon gold">💊</div><div><div class="stat-val">${counts.antibiotic_drugs || 0}</div><div class="stat-label">Thuốc KS (${counts.antibiotic_flashcards || 0} thẻ)</div></div></div>
         <div class="stat-card"><div class="stat-icon lav">👥</div><div><div class="stat-val">${users.length}</div><div class="stat-label">Tài khoản hệ thống</div></div></div>
@@ -912,29 +625,25 @@ window.PagesMgmt = (() => {
 
       <div class="grid grid-2 mb-2">
         <div class="card card-lav">
-          <h3 style="margin:0 0 8px">🤖 Cấu hình AI API (Lưu an toàn tại server .env)</h3>
-          <p class="text-small">API Key <strong>KHÔNG BAO GIỜ</strong> được gửi ra frontend. Trạng thái hiện tại:
-            <span class="badge ${ai.configured ? "badge-sage" : "badge-gold"}">${ai.configured ? `Đã bật (${ai.provider} • ${ai.model})` : "Chưa cấu hình"}</span>
-          </p>
-          <div class="field mt-1">
-            <label for="adm-prov">Nhà cung cấp AI</label>
-            <select id="adm-prov" class="select">
-              <option value="gemini" ${ai.provider !== "openai" ? "selected" : ""}>Google Gemini API (Khuyên dùng — gemini-2.5-flash)</option>
-              <option value="openai" ${ai.provider === "openai" ? "selected" : ""}>OpenAI / Tương thích OpenAI (gpt-4o-mini)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="adm-model">Model</label>
-            <input id="adm-model" class="input" value="${API.esc(ai.model || "gemini-2.5-flash")}" />
-          </div>
-          <div class="field">
-            <label for="adm-key">API Key (nhập mới để lưu vào .env)</label>
-            <input id="adm-key" type="password" class="input" placeholder="Dán GEMINI_API_KEY hoặc OPENAI_API_KEY..." />
-          </div>
-          <div class="flex-wrap" style="gap:8px">
-            <button class="btn btn-primary" onclick="PagesMgmt.saveAIConfig()">🔒 Lưu cấu hình AI vào Server</button>
-            <button id="ai-test-btn" class="btn btn-mint" onclick="PagesMgmt.testAIConnection()">⚡ Kiểm tra kết nối AI</button>
-          </div>
+          <h3 style="margin:0 0 8px">📊 Phân bố độ khó Ngân hàng câu hỏi</h3>
+          <p class="text-small" style="margin:0 0 12px">Toàn bộ câu hỏi (bao gồm <strong>Bộ 300 câu Vận dụng & Vận dụng cao</strong>) đã được biên soạn sẵn, kiểm duyệt chuẩn YDS và không cần kết nối API ngoài.</p>
+          ${[
+            ["van_dung_cao", "💀 Vận dụng cao (Cực khó)", "red"],
+            ["van_dung", "🔥 Vận dụng lâm sàng & cơ chế", "gold"],
+            ["thong_hieu", "📘 Thông hiểu", ""],
+            ["nhan_biet", "🌱 Nhận biết", ""],
+          ].map(([k, lbl, barCls]) => {
+            const v = dc[k] || 0;
+            const pct = Math.round(100 * v / totalApproved);
+            return `
+              <div style="margin-bottom:10px">
+                <div class="flex-between" style="font-size:12.8px;margin-bottom:4px">
+                  <strong>${lbl}</strong>
+                  <span><strong>${v}</strong> câu (${pct}%)</span>
+                </div>
+                <div class="progress-track"><div class="progress-fill ${barCls}" style="width:${pct}%"></div></div>
+              </div>`;
+          }).join("")}
         </div>
 
         <div class="card">
@@ -1037,16 +746,6 @@ window.PagesMgmt = (() => {
     else API.toast(res.data.error || "Lỗi cập nhật quyền", "err");
   }
 
-  async function saveAIConfig() {
-    const res = await API.post("/api/admin/ai-config", {
-      provider: document.getElementById("adm-prov").value,
-      model: document.getElementById("adm-model").value.trim(),
-      api_key: document.getElementById("adm-key").value.trim(),
-    });
-    if (res.ok) { API.toast(res.data.message, "ok"); renderAdmin(); }
-    else API.toast(res.data.error, "err");
-  }
-
   async function createBackup() {
     const res = await API.post("/api/admin/backup", {});
     if (res.ok) { API.toast(`Đã tạo bản sao lưu ${res.data.filename}!`, "ok"); renderAdmin(); }
@@ -1072,10 +771,9 @@ window.PagesMgmt = (() => {
   }
 
   return {
-    renderDocuments, uploadDocument, previewDocument, extractQuestionsFromDoc, deleteDocument,
-    renderAIGenerator, runAIGenerate, quickSaveGeminiKey, testAIConnection, runFreeGenerate, approveAllPending, startAIPractice, decidePending,
+    renderDocuments, uploadDocument, previewDocument, extractQuestionsFromDoc, deleteDocument, approvePendingQuestion,
     renderQuestionBank, qbFilter, qbReset, qbGoPage, checkDuplicates, openCreateQuestionModal, submitNewQuestion, openEditQuestionModal, saveEditedQuestion, deleteQuestion,
     renderWrongNotebook, setWnChapter, saveWrongNote, markWrongMastered, practiceWrongOnly,
-    renderAdmin, adminGateLogin, downloadBackup, toggleUserRole, saveAIConfig, createBackup, syncAntibiotics, addSubject, addChapter,
+    renderAdmin, adminGateLogin, downloadBackup, toggleUserRole, createBackup, syncAntibiotics, addSubject, addChapter,
   };
 })();

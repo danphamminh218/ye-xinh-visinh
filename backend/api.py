@@ -13,16 +13,8 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
-from .ai_engine import (
-    METHOD_META,
-    analyze_past_exam_style,
-    generate_free_structured_questions,
-    generate_questions_with_ai,
-    get_ai_status,
-    is_near_duplicate,
-    test_ai_connection,
-)
-from .config import ALLOWED_UPLOAD_EXTS, BACKUPS_DIR, MAX_UPLOAD_BYTES, UPLOADS_DIR, save_env_secret
+from .ai_engine import is_near_duplicate
+from .config import ALLOWED_UPLOAD_EXTS, BACKUPS_DIR, MAX_UPLOAD_BYTES, UPLOADS_DIR
 from .db import (
     get_conn,
     hash_password,
@@ -207,7 +199,7 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             return 200, {"ok": True, "status": "healthy", "time": now_iso()}, "application/json"
 
         if path == "/api/me" and method == "GET":
-            return 200, {"ok": True, "user": user, "ai_status": get_ai_status()}, "application/json"
+            return 200, {"ok": True, "user": user}, "application/json"
 
         if path == "/api/auth/login" and method == "POST":
             if not _check_rate_limit("auth_login", client_ip, max_hits=25, window_sec=300):
@@ -397,6 +389,19 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
                     "desc": f"Có {u0['total_questions']} câu hỏi thực tế từ đề cũ & giáo trình đang chờ bạn chinh phục.",
                     "action": f"practice:{u0['id']}",
                 })
+            hard_q = conn.execute(
+                "SELECT COUNT(*) FROM questions WHERE review_status='approved' AND difficulty IN ('van_dung','van_dung_cao')"
+            ).fetchone()[0]
+            very_hard_q = conn.execute(
+                "SELECT COUNT(*) FROM questions WHERE review_status='approved' AND difficulty='van_dung_cao'"
+            ).fetchone()[0]
+
+            recs.append({
+                "kind": "hard_pack", "icon": "magnifying",
+                "title": f"Chinh phục {hard_q} câu Vận dụng & Vận dụng cao",
+                "desc": f"Gồm {very_hard_q} câu Vận dụng cao tích hợp tình huống lâm sàng & cơ chế sâu cả 4 bài — giải thích từng đáp án A–D.",
+                "action": "hard-pack",
+            })
             recs.append({
                 "kind": "antibiotic", "icon": "antibiotic",
                 "title": "Góc Học Thuộc Thuốc Kháng Sinh",
@@ -409,6 +414,8 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
                 "user": user,
                 "stats": {
                     "total_questions": total_q,
+                    "hard_questions": hard_q,
+                    "very_hard_questions": very_hard_q,
                     "pending_review": pending_q,
                     "answered_unique": answered_q,
                     "accuracy": accuracy,
@@ -881,9 +888,11 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
         if path == "/api/practice/lesson" and method == "POST":
             chapter_id = data.get("chapter_id")
             lesson_id = data.get("lesson_id")
-            filter_type = data.get("filter_type", "all")  # all | original | ai | random | wrong | application | distinction
+            filter_type = data.get("filter_type", "all")  # all | hard | van_dung | van_dung_cao | original | ai | random | wrong | application | distinction
             mode = data.get("mode", "study")
-            count = max(1, min(int(data.get("count") or 20), 100))
+            if mode not in ("study", "exam"):
+                mode = "study"
+            count = max(1, min(int(data.get("count") or 20), 300))
 
             where = ["q.review_status='approved'"]
             params = []
@@ -896,6 +905,12 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
 
             if filter_type == "original":
                 where.append("q.source_type IN ('original','textbook')")
+            elif filter_type == "hard":
+                where.append("q.difficulty IN ('van_dung','van_dung_cao')")
+            elif filter_type == "van_dung":
+                where.append("q.difficulty='van_dung'")
+            elif filter_type == "van_dung_cao":
+                where.append("q.difficulty='van_dung_cao'")
             elif filter_type == "ai":
                 where.append("q.source_type LIKE 'ai_%'")
             elif filter_type == "wrong":
@@ -906,7 +921,7 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             elif filter_type == "distinction":
                 where.append("(q.source_type='ai_distinction' OR lower(q.stem) LIKE '%khác nhau%' OR lower(q.stem) LIKE '%phân biệt%' OR lower(q.stem) LIKE '%ngoại trừ%')")
 
-            order_sql = "RANDOM()" if filter_type == "random" else "q.id ASC"
+            order_sql = "RANDOM()" if filter_type in ("random", "hard", "van_dung", "van_dung_cao") else "q.id ASC"
             rows = conn.execute(
                 f"SELECT q.id FROM questions q WHERE {' AND '.join(where)} ORDER BY {order_sql} LIMIT ?",
                 params + [count],
@@ -915,7 +930,7 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             if not qids:
                 return 400, {"ok": False, "error": "Chưa có câu hỏi nào khớp điều kiện lọc này trong bài học."}, "application/json"
 
-            ch_name = "Ôn tập theo bài"
+            ch_name = "Bộ Vận dụng cao (4 bài)" if filter_type == "van_dung_cao" else ("Bộ Vận dụng & Vận dụng cao (4 bài)" if filter_type == "hard" else "Ôn tập tổng hợp")
             if chapter_id:
                 cr = conn.execute("SELECT name FROM chapters WHERE id=?", (int(chapter_id),)).fetchone()
                 if cr:
@@ -923,7 +938,7 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             sid = _create_quiz_session(
                 conn, uid, "lesson_practice", mode, f"{ch_name} ({len(qids)} câu)", qids,
                 time_limit_min=0 if mode == "study" else max(10, int(len(qids) * 0.8)),
-                config={"chapter_id": chapter_id, "filter_type": filter_type},
+                config={"chapter_id": chapter_id, "filter_type": filter_type, "practice_results": {}, "elapsed_sec": 0},
             )
             return 201, {"ok": True, "session_id": sid}, "application/json"
 
@@ -1116,41 +1131,6 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
                 config={"simulated": True, "original_ratio": orig_ratio, "actual_count": len(qids), "practice_results": {}, "elapsed_sec": 0},
             )
             return 201, {"ok": True, "session_id": sid, "actual_count": len(qids)}, "application/json"
-
-        # Practice AI-Generated / Expanded Question Set directly in Practice Mode or Exam Mode
-        if path == "/api/ai/practice" and method == "POST":
-            chapter_id = data.get("chapter_id")
-            mode = data.get("mode", "study")
-            if mode not in ("study", "exam"):
-                mode = "study"
-            include_pending = bool(data.get("include_pending", False))
-            count = max(5, min(int(data.get("count") or 20), 100))
-
-            where = ["source_type LIKE 'ai_%'"]
-            params = []
-            if include_pending:
-                where.append("review_status IN ('approved', 'pending_review')")
-            else:
-                where.append("review_status='approved'")
-            if chapter_id:
-                where.append("chapter_id=?")
-                params.append(int(chapter_id))
-
-            rows = conn.execute(
-                f"SELECT id FROM questions WHERE {' AND '.join(where)} ORDER BY RANDOM() LIMIT ?",
-                params + [count],
-            ).fetchall()
-            qids = [r[0] for r in rows]
-            if not qids:
-                return 400, {"ok": False, "error": "Chưa có câu hỏi AI nào khớp phạm vi đã chọn."}, "application/json"
-
-            sid = _create_quiz_session(
-                conn, uid, "ai_exam", mode,
-                f"[BỘ CÂU HỎI AI] Luyện tập câu hỏi mở rộng & phân biệt ({len(qids)} câu)", qids,
-                time_limit_min=0 if mode == "study" else max(10, int(len(qids) * 0.8)),
-                config={"ai_set": True, "chapter_id": chapter_id, "practice_results": {}, "elapsed_sec": 0},
-            )
-            return 201, {"ok": True, "session_id": sid}, "application/json"
 
         # ================= QUIZ SESSION ENGINE (AUTO-SAVE, STUDY CHECK, SUBMIT!) =================
         if path == "/api/sessions/active" and method == "GET":
@@ -1655,47 +1635,7 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             sid = _create_quiz_session(conn, uid, "wrong_review", mode, f"Ôn Sổ Câu Hỏi Sai ({len(qids)} câu)", qids)
             return 201, {"ok": True, "session_id": sid}, "application/json"
 
-        # ================= AI QUESTION GENERATOR & PENDING REVIEW =================
-        if path == "/api/ai/status" and method == "GET":
-            return 200, {
-                "ok": True,
-                "ai_status": get_ai_status(),
-                "methods": METHOD_META,
-                "exam_style": analyze_past_exam_style(conn),
-                "pending_count": conn.execute("SELECT COUNT(*) FROM questions WHERE review_status='pending_review'").fetchone()[0],
-            }, "application/json"
-
-        if path == "/api/ai/generate" and method == "POST":
-            # Protect owner's Gemini/OpenAI token quota: ONLY Admin may trigger paid/metered AI API calls!
-            deny = _require_admin(user)
-            if deny:
-                return deny
-            if not _check_rate_limit("ai_generate", client_ip, max_hits=6, window_sec=300):
-                return 429, {"ok": False, "error": "Bạn đã gửi quá nhiều yêu cầu tạo câu hỏi AI liên tiếp. Vui lòng chờ vài phút để tránh quá tải API."}, "application/json"
-            capped = dict(data)
-            capped["count"] = max(1, min(int(capped.get("count") or 10), 30))
-            res = generate_questions_with_ai(conn, capped)
-            return (201 if res.get("ok") else 400), res, "application/json"
-
-        if path == "/api/ai/generate-free" and method == "POST":
-            deny = _require_admin(user)
-            if deny:
-                return deny
-            res = generate_free_structured_questions(conn, data)
-            return (201 if res.get("ok") else 400), res, "application/json"
-
-        if path == "/api/ai/pending" and method == "GET":
-            ids = [r[0] for r in conn.execute("SELECT id FROM questions WHERE review_status='pending_review' ORDER BY id DESC").fetchall()]
-            return 200, {"ok": True, "questions": _hydrate_questions(conn, ids, include_answers=True)}, "application/json"
-
-        if path == "/api/ai/pending/approve-all" and method == "POST":
-            deny = _require_admin(user)
-            if deny:
-                return deny
-            cur = conn.execute("UPDATE questions SET review_status='approved', updated_at=? WHERE review_status='pending_review'", (now_iso(),))
-            conn.commit()
-            return 200, {"ok": True, "approved_count": cur.rowcount, "message": f"Đã duyệt {cur.rowcount} câu hỏi vào Ngân hàng chính thức!"}, "application/json"
-
+        # ================= PENDING QUESTION REVIEW (FOR EXTRACTED DOCS) =================
         m_ai_dec = re.match(r"^/api/ai/pending/(\d+)/decision$", path)
         if m_ai_dec and method == "POST":
             deny = _require_admin(user)
@@ -2125,11 +2065,15 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
                 "SELECT id, username, display_name, role, streak_days, last_active_date, created_at FROM users ORDER BY id"
             ).fetchall())
             backups = sorted(os.listdir(BACKUPS_DIR), reverse=True)[:10] if os.path.exists(BACKUPS_DIR) else []
+            diff_rows = conn.execute(
+                "SELECT difficulty, COUNT(*) c FROM questions WHERE review_status='approved' GROUP BY difficulty"
+            ).fetchall()
+            difficulty_counts = {r["difficulty"]: r["c"] for r in diff_rows}
             return 200, {
                 "ok": True,
                 "users": users,
-                "ai_status": get_ai_status(),
                 "backups": backups,
+                "difficulty_counts": difficulty_counts,
                 "counts": {
                     "subjects": conn.execute("SELECT COUNT(*) FROM subjects").fetchone()[0],
                     "chapters": conn.execute("SELECT COUNT(*) FROM chapters").fetchone()[0],
@@ -2158,37 +2102,6 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             conn.execute("UPDATE users SET role=? WHERE id=?", (new_role, target_uid))
             conn.commit()
             return 200, {"ok": True, "role": new_role}, "application/json"
-
-        if path == "/api/admin/ai-test" and method == "POST":
-            deny = _require_admin(user)
-            if deny:
-                return deny
-            res = test_ai_connection()
-            return (200 if res.get("ok") else 400), res, "application/json"
-
-        if path == "/api/admin/ai-config" and method == "POST":
-            deny = _require_admin(user)
-            if deny:
-                return deny
-            provider = (data.get("provider") or "gemini").strip().lower()
-            api_key = (data.get("api_key") or "").strip()
-            model = (data.get("model") or "").strip()
-            save_env_secret("AI_PROVIDER", provider)
-            if provider == "gemini":
-                if api_key:
-                    save_env_secret("GEMINI_API_KEY", api_key)
-                if model:
-                    save_env_secret("GEMINI_MODEL", model)
-            elif provider == "openai":
-                if api_key:
-                    save_env_secret("OPENAI_API_KEY", api_key)
-                if model:
-                    save_env_secret("OPENAI_MODEL", model)
-            return 200, {
-                "ok": True,
-                "ai_status": get_ai_status(),
-                "message": "Đã lưu cấu hình AI an toàn vào tệp .env phía server (không lộ ra trình duyệt).",
-            }, "application/json"
 
         if path == "/api/admin/backup" and method == "POST":
             deny = _require_admin(user)

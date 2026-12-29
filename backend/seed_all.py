@@ -4,6 +4,7 @@ import shutil
 from .config import BUNDLED_SEED_DB, DB_PATH, WORKSPACE_8_VISINH, WORKSPACE_VI_SINH
 from .db import get_conn, hash_password, init_db, now_iso, today_str
 from .parsers import extract_document_content
+from .seed_advanced_300 import seed_advanced_300
 from .seed_antibiotics import seed_antibiotics
 from .seed_exams import seed_exams_and_questions
 
@@ -12,7 +13,7 @@ SCRATCH_BASE = "/Users/phamminhdan/.gemini/antigravity/brain/43cc56b8-9e0f-4c26-
 
 def seed_all(verbose: bool = True):
     # Cloud persistent-volume bootstrap: if DB_PATH doesn't exist yet (e.g. fresh Render/Fly volume),
-    # copy the pre-seeded portable SQLite bundle so all 287 real questions, 10 past exams & 105 antibiotics work immediately!
+    # copy the pre-seeded portable SQLite bundle so all real questions, 10 past exams & 105 antibiotics work immediately!
     if not os.path.exists(DB_PATH) and os.path.exists(BUNDLED_SEED_DB):
         os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
         shutil.copy2(BUNDLED_SEED_DB, DB_PATH)
@@ -22,14 +23,16 @@ def seed_all(verbose: bool = True):
     init_db()
     conn = get_conn()
 
-    # Fast-path: if DB is already fully seeded (both local and cloud), skip re-scanning workspace paths
+    # Fast-path: if DB is already fully seeded (both local and cloud), still sync any newly shipped curated question packs
     existing_q = conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0]
     existing_abx = conn.execute("SELECT COUNT(*) FROM antibiotic_groups").fetchone()[0]
     if existing_q >= 200 and existing_abx >= 20:
+        adv_res = seed_advanced_300(conn, verbose=verbose)
+        total_q = conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0]
         conn.close()
         if verbose:
-            print(f"=== YÊ XINH DATABASE READY ({existing_q} questions, {existing_abx} antibiotic groups) ===")
-        return {"already_seeded": True, "questions": existing_q, "antibiotic_groups": existing_abx}
+            print(f"=== YÊ XINH DATABASE READY ({total_q} questions, {existing_abx} antibiotic groups) ===")
+        return {"already_seeded": True, "questions": total_q, "antibiotic_groups": existing_abx, "advanced_300": adv_res}
 
     ts = now_iso()
     td = today_str()
@@ -225,13 +228,17 @@ def seed_all(verbose: bool = True):
     # 5. Seed Complete Antibiotic Study Module
     abx_stats = seed_antibiotics(conn, doc_id_map)
 
+    # 6. Sync Curated Advanced 300 Questions (Vận dụng & Vận dụng cao)
+    adv_stats = seed_advanced_300(conn, verbose=verbose)
+
     conn.close()
     if verbose:
         print("=== YÊ XINH DATABASE READY ===")
         print("Documents:", len(doc_id_map))
         print("Exams & Questions:", exam_stats)
         print("Antibiotics:", abx_stats)
-    return {"exams": exam_stats, "antibiotics": abx_stats}
+        print("Advanced 300:", adv_stats)
+    return {"exams": exam_stats, "antibiotics": abx_stats, "advanced_300": adv_stats}
 
 
 if __name__ == "__main__":

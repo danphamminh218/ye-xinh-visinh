@@ -926,7 +926,7 @@ window.QuizEngine = (() => {
     if (st === "daily_quiz") App.go("daily-quiz");
     else if (st === "antibiotic_quiz") App.go("antibiotics");
     else if (st === "mock_exam") App.go("mock-exam");
-    else if (st === "ai_exam") App.go("ai-generator");
+    else if (st === "ai_exam") App.go("practice");
     else App.go("practice");
   }
 

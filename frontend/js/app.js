@@ -15,8 +15,7 @@ window.App = (() => {
     { id: "wrong-notebook", icon: "📓", label: "Sổ Câu Hỏi Sai" },
     { group: "Chuyên khu Dược lý" },
     { id: "antibiotics", icon: "💊", label: "Học Thuốc Kháng Sinh", badge: "2026", badgeCls: "mint" },
-    { group: "AI & Quản lý dữ liệu" },
-    { id: "ai-generator", icon: "🤖", label: "Phòng Lab AI Tạo câu" },
+    { group: "Ngân hàng & Dữ liệu" },
     { id: "documents", icon: "📂", label: "Quản lý Tài liệu" },
     { id: "question-bank", icon: "🗃", label: "Ngân hàng Câu hỏi" },
     { id: "admin", icon: "⚙️", label: "Quản trị & Cấu hình" },
@@ -27,10 +26,9 @@ window.App = (() => {
     "daily-quiz": "Daily Quiz 50 câu mỗi ngày",
     "past-exams": "Tái tạo Đề thi các năm trước",
     practice: "Ôn tập theo Chương & Bài",
-    "mock-exam": "Thi thử & AI Exam Builder",
+    "mock-exam": "Thi thử & Tạo đề luyện tập",
     "wrong-notebook": "Sổ Câu Hỏi Sai & Thuốc chưa nhớ",
     antibiotics: "Góc Học Thuộc Thuốc Kháng Sinh",
-    "ai-generator": "Phòng Lab AI Tạo câu hỏi mới",
     documents: "Quản lý Tài liệu học tập",
     "question-bank": "Ngân hàng Câu hỏi",
     admin: "Quản trị Hệ thống & Sao lưu",
@@ -258,7 +256,6 @@ window.App = (() => {
     else if (currentRoute === "mock-exam") await PagesCore.renderMockExam();
     else if (currentRoute === "antibiotics") await PagesAntibiotics.render();
     else if (currentRoute === "documents") await PagesMgmt.renderDocuments();
-    else if (currentRoute === "ai-generator") await PagesMgmt.renderAIGenerator();
     else if (currentRoute === "question-bank") await PagesMgmt.renderQuestionBank();
     else if (currentRoute === "wrong-notebook") await PagesMgmt.renderWrongNotebook();
     else if (currentRoute === "admin") await PagesMgmt.renderAdmin();
