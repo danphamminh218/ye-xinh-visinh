@@ -206,51 +206,100 @@ window.PagesMgmt = (() => {
     const [stRes, pendRes, curRes] = await Promise.all([
       API.get("/api/ai/status"), API.get("/api/ai/pending"), API.get("/api/curriculum"),
     ]);
+    if (!stRes.ok) { root.innerHTML = API.renderError("Không tải được Phòng Lab AI."); return; }
     const ai = stRes.data.ai_status || {};
     const style = stRes.data.exam_style || {};
     const pending = pendRes.data.questions || [];
     const chaps = curRes.data.subjects?.[0]?.chapters || [];
+    const isAdmin = App.isAdmin();
 
     root.innerHTML = `
       <div class="hero-banner ai-hero">
         <div>
-          <div class="hero-badge">🔬 PHÒNG LAB AI VI SINH • 5 PHƯƠNG THỨC PHÁT TRIỂN CÂU HỎI</div>
-          <h1 class="hero-title">AI Question Generator — Tự Động Phát Triển Câu Hỏi Mới</h1>
+          <div class="hero-badge">🔬 PHÒNG LAB AI VI SINH • TÍCH HỢP TRỰC TIẾP TRÊN WEB</div>
+          <h1 class="hero-title">Phòng Lab AI — Tự Động Phát Triển Câu Hỏi Mới</h1>
           <p class="hero-desc">
-            Khai thác trực tiếp <strong>Đề thi cũ + Slide bài giảng + Giáo trình YDS</strong>, học phong cách ra đề thực tế
-            và phát triển 5 dạng câu hỏi mới. <strong>Mọi câu hỏi AI tạo đều vào Hàng chờ Kiểm duyệt trước khi nhập ngân hàng chính thức!</strong>
+            Gồm cả <strong>Bộ sinh câu tự động 0 token</strong> (chạy ngay không cần API key từ kho 105 Thuốc Kháng Sinh YDS)
+            và <strong>Gemini / OpenAI AI thật</strong> (khai thác toàn bộ Slide, Giáo trình & Đề cũ). Quyền sinh câu được khóa riêng cho <strong>Admin</strong> để bảo vệ token của bạn!
           </p>
+          <div class="hero-actions">
+            <button class="btn btn-mint btn-lg" onclick="PagesMgmt.startAIPractice()">🎯 Luyện ngay Bộ Câu Hỏi AI (Practice / Exam Mode)</button>
+          </div>
         </div>
         <div class="hero-art">${Mascots.goat("magnifying", 114)}${Mascots.microbe("virus", 46)}</div>
       </div>
 
       <div class="grid grid-2 mb-2">
         <div class="card ${ai.configured ? "card-mint" : "card-gold"}">
-          <div class="flex-between">
+          <div class="flex-between mb-1">
             <div>
-              <h3 style="margin:0">${ai.configured ? `✅ Đã kết nối AI API thật (${ai.provider.toUpperCase()} • ${ai.model})` : "⚠️ Chưa cấu hình AI API Key phía Server"}</h3>
+              <h3 style="margin:0">${ai.configured ? `✅ Đã kích hoạt AI (${ai.provider.toUpperCase()} • ${ai.model})` : "🔌 Chưa gắn Gemini / OpenAI API Key"}</h3>
               <p class="text-small" style="margin:4px 0 0">
                 ${ai.configured
-                  ? "API Key được bảo vệ an toàn trong biến môi trường/.env phía server (không lộ ra trình duyệt)."
-                  : API.esc(ai.env_instructions)}
+                  ? "Khóa API được lưu an toàn & bền vững trên ổ cứng server (/data/.env), chỉ Admin được gọi để bảo vệ hạn mức token."
+                  : "Dán GEMINI_API_KEY miễn phí ngay bên dưới — lưu vĩnh viễn trên server, không cần mở Railway Dashboard!"}
               </p>
             </div>
-            <button class="btn btn-soft btn-sm" onclick="App.go('admin')">⚙️ Cấu hình AI</button>
+            ${isAdmin && ai.configured ? `
+              <div class="flex-wrap" style="gap:6px">
+                <button id="ai-test-btn" class="btn btn-mint btn-sm" onclick="PagesMgmt.testAIConnection()">⚡ Test kết nối</button>
+                <button class="btn btn-soft btn-sm" onclick="App.go('admin')">⚙️ Đổi Key</button>
+              </div>` : ""}
           </div>
+          ${isAdmin && !ai.configured ? `
+            <div class="mt-2" style="background:#fff;padding:12px;border-radius:14px;border:1px solid var(--border)">
+              <div class="flex-between mb-1">
+                <strong style="font-size:12.8px">🚀 Bật Gemini AI ngay tại đây (1 lần dùng mãi):</strong>
+                <a class="btn btn-ghost btn-sm" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">🔑 Lấy Key miễn phí ↗</a>
+              </div>
+              <div class="grid grid-2" style="gap:8px">
+                <input id="inline-ai-key" type="password" class="input" placeholder="Dán GEMINI_API_KEY (AIza...)..." />
+                <div class="flex gap-sm">
+                  <input id="inline-ai-model" class="input" value="gemini-2.5-flash" />
+                  <button id="inline-ai-save-btn" class="btn btn-primary btn-sm" style="white-space:nowrap" onclick="PagesMgmt.quickSaveGeminiKey()">🔒 Lưu & Bật AI</button>
+                </div>
+              </div>
+            </div>` : ""}
+          ${!isAdmin ? `
+            <div class="flex-between mt-2">
+              <span class="text-small">🔒 Chỉ <strong>Quản trị viên (Admin)</strong> mới có quyền cấu hình key và bấm tạo câu hỏi mới để bảo vệ token.</span>
+              <button class="btn btn-soft btn-sm" onclick="App.openAuthModal()">🔑 Đăng nhập Admin</button>
+            </div>` : ""}
         </div>
 
         <div class="card card-lav">
-          <h3 style="margin:0 0 6px">📈 Hồ sơ Phong cách Đề thi YDS (Tự động học từ ${style.sample_count || 0} câu đề cũ)</h3>
+          <h3 style="margin:0 0 6px">📈 Hồ sơ Phong cách Đề thi YDS (Tự học từ ${style.sample_count || 0} câu gốc)</h3>
           <div class="flex-wrap" style="gap:8px;font-size:12.8px">
-            <span class="badge badge-sky">Độ dài trung bình: ${style.avg_stem_len || 0} ký tự</span>
+            <span class="badge badge-sky">Độ dài TB: ${style.avg_stem_len || 0} ký tự</span>
             <span class="badge badge-gold">Tình huống lâm sàng: ${style.clinical_ratio || 0}%</span>
             <span class="badge badge-red">Câu dạng NGOẠI TRỪ / SAI: ${style.negation_ratio || 0}%</span>
           </div>
+          ${isAdmin ? `
+            <div class="mt-2" style="background:#fff;padding:12px;border-radius:14px;border:1px solid #D7CEFA">
+              <div style="font-weight:800;font-size:13px;color:#5238C2;margin-bottom:6px">⚡ Bộ sinh câu tự động Miễn phí (0 token • Không cần API key)</div>
+              <div class="flex-wrap" style="gap:8px">
+                <select id="free-gen-focus" class="select" style="flex:1;min-width:160px;padding:7px 10px;font-size:12.8px">
+                  <option value="mixed">Tổng hợp 4 dạng (Tên thuốc + Cơ chế + ADR + Phổ)</option>
+                  <option value="drug_to_group">Nhận diện Tên thuốc → Nhóm kháng sinh</option>
+                  <option value="mech_to_group">Cơ chế tác dụng → Nhóm kháng sinh</option>
+                  <option value="adr_to_group">Tác dụng phụ (ADR) kinh điển → Nhóm</option>
+                  <option value="spectrum_to_group">Phổ kháng khuẩn đặc trưng → Nhóm</option>
+                </select>
+                <select id="free-gen-cnt" class="select" style="width:92px;padding:7px 10px;font-size:12.8px">
+                  <option value="5">5 câu</option>
+                  <option value="10" selected>10 câu</option>
+                  <option value="20">20 câu</option>
+                  <option value="30">30 câu</option>
+                </select>
+                <button id="free-gen-btn" class="btn btn-mint btn-sm" onclick="PagesMgmt.runFreeGenerate()">⚡ Sinh ngay (0 token)</button>
+              </div>
+            </div>` : ""}
         </div>
       </div>
 
+      ${isAdmin ? `
       <div class="card mb-3">
-        <h3 style="margin:0 0 12px">🧪 Bảng điều khiển Phát triển Câu hỏi mới</h3>
+        <h3 style="margin:0 0 12px">🧪 Bảng điều khiển Gemini / OpenAI AI (Mở rộng toàn bộ 4 Bài từ Slide & Giáo trình)</h3>
         <div class="grid grid-3">
           <div class="field">
             <label>Nguồn dữ liệu khai thác</label>
@@ -270,14 +319,15 @@ window.PagesMgmt = (() => {
             </select>
           </div>
           <div class="field">
-            <label>Số lượng câu cần tạo</label>
+            <label>Số lượng câu cần tạo (tối đa 30/lần)</label>
             <div class="flex gap-sm">
               <select id="ai-cnt-sel" class="select" onchange="document.getElementById('ai-cnt').value=this.value">
-                <option value="10">10 câu</option>
+                <option value="5">5 câu</option>
+                <option value="10" selected>10 câu</option>
                 <option value="20">20 câu</option>
-                <option value="50">50 câu</option>
+                <option value="30">30 câu</option>
               </select>
-              <input id="ai-cnt" type="number" class="input" value="10" min="1" max="50" style="width:76px" />
+              <input id="ai-cnt" type="number" class="input" value="10" min="1" max="30" style="width:76px" />
             </div>
           </div>
         </div>
@@ -306,9 +356,8 @@ window.PagesMgmt = (() => {
 
         <div class="flex-wrap mt-1" style="gap:10px">
           <button id="ai-gen-btn" class="btn btn-primary btn-lg" onclick="PagesMgmt.runAIGenerate()">✨ Khởi chạy AI Tạo Câu Hỏi (Lưu vào Hàng chờ Kiểm duyệt)</button>
-          <button class="btn btn-mint btn-lg" onclick="PagesMgmt.startAIPractice()">🎯 Luyện ngay Bộ Câu Hỏi AI (Practice / Exam Mode)</button>
         </div>
-      </div>
+      </div>` : ""}
 
       <div class="card">
         <div class="flex-between mb-2">
@@ -316,7 +365,10 @@ window.PagesMgmt = (() => {
             <h3 style="margin:0">🔎 Hàng chờ Kiểm duyệt Câu hỏi (${pending.length} câu đang chờ duyệt)</h3>
             <p class="text-small" style="margin:2px 0 0">Xem trước nội dung, đáp án, lời giải và nguồn tham khảo; chỉnh sửa trực tiếp rồi Duyệt vào ngân hàng chính thức hoặc Từ chối.</p>
           </div>
-          <span class="badge badge-gold">Không tự động duyệt</span>
+          <div class="flex-wrap" style="gap:8px">
+            <span class="badge badge-gold">Không tự động duyệt</span>
+            ${isAdmin && pending.length > 0 ? `<button class="btn btn-mint btn-sm" onclick="PagesMgmt.approveAllPending(${pending.length})">✅ Duyệt tất cả (${pending.length} câu)</button>` : ""}
+          </div>
         </div>
         ${pending.length ? pending.map((q) => `
           <div class="card card-soft mb-2">
@@ -373,6 +425,53 @@ window.PagesMgmt = (() => {
     }
     API.toast(res.data.message, "ok");
     renderAIGenerator();
+  }
+
+  async function quickSaveGeminiKey() {
+    const key = document.getElementById("inline-ai-key")?.value.trim() || "";
+    const model = document.getElementById("inline-ai-model")?.value.trim() || "gemini-2.5-flash";
+    if (!key) { API.toast("Vui lòng dán GEMINI_API_KEY trước khi bấm Lưu!", "err"); return; }
+    const btn = document.getElementById("inline-ai-save-btn");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang lưu..."; }
+    const res = await API.post("/api/admin/ai-config", { provider: "gemini", model, api_key: key });
+    if (!res.ok) {
+      if (btn) { btn.disabled = false; btn.textContent = "🔒 Lưu & Bật AI"; }
+      API.toast(res.data.error || "Lưu cấu hình thất bại", "err");
+      return;
+    }
+    API.toast("Đã lưu Gemini Key vĩnh viễn! Đang kiểm tra kết nối...", "ok");
+    const testRes = await API.post("/api/admin/ai-test", {});
+    if (testRes.ok) API.toast(testRes.data.message, "ok");
+    else API.toast(testRes.data.error || "Đã lưu key nhưng kiểm tra kết nối báo lỗi", "err");
+    renderAIGenerator();
+  }
+
+  async function testAIConnection() {
+    const btn = document.getElementById("ai-test-btn");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang thử..."; }
+    const res = await API.post("/api/admin/ai-test", {});
+    if (btn) { btn.disabled = false; btn.textContent = "⚡ Test kết nối"; }
+    if (res.ok) API.toast(res.data.message, "ok");
+    else API.toast(res.data.error || "Kiểm tra kết nối thất bại", "err");
+  }
+
+  async function runFreeGenerate() {
+    const btn = document.getElementById("free-gen-btn");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang sinh..."; }
+    const focus = document.getElementById("free-gen-focus")?.value || "mixed";
+    const count = Number(document.getElementById("free-gen-cnt")?.value || 10);
+    const res = await API.post("/api/ai/generate-free", { focus, count });
+    if (btn) { btn.disabled = false; btn.textContent = "⚡ Sinh ngay (0 token)"; }
+    if (!res.ok) { API.toast(res.data.error || "Không sinh được câu mới", "err"); return; }
+    API.toast(res.data.message, "ok");
+    renderAIGenerator();
+  }
+
+  async function approveAllPending(cnt) {
+    if (!confirm(`Duyệt tất cả ${cnt} câu đang chờ vào Ngân hàng câu hỏi chính thức?`)) return;
+    const res = await API.post("/api/ai/pending/approve-all", {});
+    if (res.ok) { API.toast(res.data.message, "ok"); renderAIGenerator(); }
+    else API.toast(res.data.error || "Không thể duyệt hàng loạt", "err");
   }
 
   function startAIPractice() {
@@ -832,7 +931,10 @@ window.PagesMgmt = (() => {
             <label for="adm-key">API Key (nhập mới để lưu vào .env)</label>
             <input id="adm-key" type="password" class="input" placeholder="Dán GEMINI_API_KEY hoặc OPENAI_API_KEY..." />
           </div>
-          <button class="btn btn-primary" onclick="PagesMgmt.saveAIConfig()">🔒 Lưu cấu hình AI vào Server</button>
+          <div class="flex-wrap" style="gap:8px">
+            <button class="btn btn-primary" onclick="PagesMgmt.saveAIConfig()">🔒 Lưu cấu hình AI vào Server</button>
+            <button id="ai-test-btn" class="btn btn-mint" onclick="PagesMgmt.testAIConnection()">⚡ Kiểm tra kết nối AI</button>
+          </div>
         </div>
 
         <div class="card">
@@ -971,7 +1073,7 @@ window.PagesMgmt = (() => {
 
   return {
     renderDocuments, uploadDocument, previewDocument, extractQuestionsFromDoc, deleteDocument,
-    renderAIGenerator, runAIGenerate, startAIPractice, decidePending,
+    renderAIGenerator, runAIGenerate, quickSaveGeminiKey, testAIConnection, runFreeGenerate, approveAllPending, startAIPractice, decidePending,
     renderQuestionBank, qbFilter, qbReset, qbGoPage, checkDuplicates, openCreateQuestionModal, submitNewQuestion, openEditQuestionModal, saveEditedQuestion, deleteQuestion,
     renderWrongNotebook, setWnChapter, saveWrongNote, markWrongMastered, practiceWrongOnly,
     renderAdmin, adminGateLogin, downloadBackup, toggleUserRole, saveAIConfig, createBackup, syncAntibiotics, addSubject, addChapter,

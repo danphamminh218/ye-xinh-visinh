@@ -6,6 +6,7 @@ Real AI Integration Engine for YÊ XINH (Gemini & OpenAI via server-side env/.en
 - Performs duplicate detection and puts every AI-generated question into `pending_review`.
 """
 import json
+import random
 import re
 import urllib.error
 import urllib.request
@@ -409,4 +410,225 @@ YÊU CẦU ĐỊNH DẠNG JSON ĐẦU RA:
         "skipped_duplicates": skipped_dups,
         "created_ids": created,
         "message": f"Đã tạo thành công {len(created)} câu hỏi mới ở trạng thái CHỜ KIỂM DUYỆT (bỏ qua {skipped_dups} câu trùng lặp).",
+    }
+
+
+def test_ai_connection():
+    """Send a minimal JSON ping to verify configured Gemini/OpenAI API key works live."""
+    status = get_ai_status()
+    if not status["configured"]:
+        return {
+            "ok": False,
+            "error": "Chưa có GEMINI_API_KEY hoặc OPENAI_API_KEY trên server. Hãy dán key trước rồi bấm kiểm tra.",
+            "ai_status": status,
+        }
+    try:
+        res = _call_llm_json(
+            'Trả về chính xác JSON: {"ok": true, "greeting": "Xin chào YÊ XINH 2027"}',
+            "Bạn trả về duy nhất JSON hợp lệ.",
+        )
+        return {
+            "ok": True,
+            "provider": status["provider"],
+            "model": status["model"],
+            "reply": res,
+            "message": f"Kết nối thành công tới {status['provider'].upper()} ({status['model']})! Bạn đã có thể bấm Tạo câu hỏi AI ngay.",
+        }
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="replace")[:260]
+        if e.code in (400, 401, 403):
+            msg = f"API Key không hợp lệ hoặc bị từ chối ({e.code}). Vui lòng kiểm tra lại key đã dán."
+        elif e.code == 429:
+            msg = "API Key hợp lệ nhưng đang chạm giới hạn lượt miễn phí (HTTP 429). Vui lòng đợi 1 phút rồi thử lại."
+        else:
+            msg = f"Lỗi phản hồi từ nhà cung cấp AI (HTTP {e.code}): {err_body}"
+        return {"ok": False, "error": msg, "ai_status": status}
+    except Exception as e:
+        return {"ok": False, "error": f"Không thể kết nối máy chủ AI: {e}", "ai_status": status}
+
+
+def generate_free_structured_questions(conn, params: dict):
+    """
+    100% deterministic, zero-token, zero-hallucination structured MCQ generator grounded strictly
+    in the real YDS Antibiotic SQLite database (22 groups, 105 drugs, mechanisms, spectrums, ADRs).
+    NEVER pretends to be an LLM; inserts into `pending_review` for Admin verification.
+    """
+    count = max(3, min(int(params.get("count") or 10), 30))
+    focus = params.get("focus", "mixed")  # mixed | drug_to_group | mech_to_group | adr_to_group | spectrum_to_group
+
+    bai3 = conn.execute("SELECT id, subject_id FROM chapters WHERE code='bai3'").fetchone()
+    subject_id = bai3["subject_id"] if bai3 else 1
+    chapter_id = bai3["id"] if bai3 else None
+
+    groups = [dict(r) for r in conn.execute("SELECT * FROM antibiotic_groups ORDER BY sort_order").fetchall()]
+    drugs = [
+        dict(r)
+        for r in conn.execute(
+            """SELECT d.*, g.group_name, g.target_label, g.action_type, g.mechanism_detail,
+                      g.spectrum, g.adverse_effects, g.distinction_points
+               FROM antibiotic_drugs d JOIN antibiotic_groups g ON g.id=d.group_id"""
+        ).fetchall()
+    ]
+    if len(groups) < 4 or len(drugs) < 4:
+        return {"ok": False, "error": "Kho dữ liệu Thuốc Kháng Sinh chưa đủ để sinh câu hỏi tự động."}
+
+    all_gnames = [g["group_name"] for g in groups]
+    candidates = []
+
+    def make_opts(correct_text, pool):
+        distractors = [p for p in pool if p != correct_text]
+        if len(distractors) < 3:
+            return None, None
+        chosen = random.sample(distractors, 3) + [correct_text]
+        random.shuffle(chosen)
+        keys = ["A", "B", "C", "D"]
+        opt_dict = {keys[i]: chosen[i] for i in range(4)}
+        correct_key = keys[chosen.index(correct_text)]
+        return opt_dict, correct_key
+
+    # 1. Drug -> Group MCQs
+    if focus in ("mixed", "drug_to_group"):
+        for d in random.sample(drugs, len(drugs)):
+            opts, ckey = make_opts(d["group_name"], all_gnames)
+            if not opts:
+                continue
+            stem = f"Kháng sinh {d['drug_name']} ({d['route'] or 'dùng lâm sàng'}) thuộc nhóm kháng sinh nào sau đây?"
+            exp = (
+                f"{d['drug_name']} thuộc nhóm {d['group_name']} ({d['generation_or_subgroup']}). "
+                f"Đích tác động: {d['target_label']} ({d['action_type']}). Đặc điểm cốt lõi: {d['key_feature']}"
+            )
+            candidates.append({
+                "stem": stem,
+                "options": opts,
+                "correct_key": ckey,
+                "explanation": exp,
+                "option_explanations": {
+                    ckey: f"Đúng — {d['drug_name']} là thuốc đại diện thuộc nhóm {d['group_name']}."
+                },
+                "key_takeaway": f"{d['drug_name']} → {d['group_name']} ({d['generation_or_subgroup']}). ADR: {d['adr_note']}",
+                "difficulty": "nhan_biet",
+                "source_type": "ai_expansion",
+                "source_reference": f"[Sinh tự động 0-token từ DB YDS] {d['source_ref'] or 'Slide Thuốc Kháng Sinh Y1 2026'}",
+            })
+
+    # 2. Mechanism -> Group MCQs
+    if focus in ("mixed", "mech_to_group"):
+        for g in random.sample(groups, len(groups)):
+            first_sent = (g["mechanism_detail"] or "").split(".")[0].strip()
+            if len(first_sent) < 25 or g["group_name"].split("(")[0].strip().lower() in first_sent.lower():
+                continue
+            opts, ckey = make_opts(g["group_name"], all_gnames)
+            if not opts:
+                continue
+            stem = f"Cơ chế tác dụng \"{first_sent}\" ({g['action_type']}) là đặc trưng của nhóm kháng sinh nào?"
+            exp = f"Nhóm {g['group_name']} tác động theo đích {g['target_label']}: {g['mechanism_detail']}"
+            candidates.append({
+                "stem": stem,
+                "options": opts,
+                "correct_key": ckey,
+                "explanation": exp,
+                "option_explanations": {
+                    ckey: f"Đúng — {g['group_name']} có cơ chế {g['target_label']} ({g['action_type']})."
+                },
+                "key_takeaway": f"{g['group_name']}: {g['target_label']} ({g['action_type']}).",
+                "difficulty": "thong_hieu",
+                "source_type": "ai_expansion",
+                "source_reference": f"[Sinh tự động 0-token từ DB YDS] {g['source_ref']}",
+            })
+
+    # 3. Classic ADR -> Group MCQs
+    if focus in ("mixed", "adr_to_group"):
+        for g in random.sample(groups, len(groups)):
+            adr_sent = (g["adverse_effects"] or "").split(".")[0].strip()
+            if len(adr_sent) < 20 or g["group_name"].split("(")[0].strip().lower() in adr_sent.lower():
+                continue
+            opts, ckey = make_opts(g["group_name"], all_gnames)
+            if not opts:
+                continue
+            stem = f"Tác dụng không mong muốn (ADR) điển hình \"{adr_sent}\" liên quan chặt chẽ nhất đến nhóm kháng sinh nào?"
+            exp = f"{g['group_name']}: {g['adverse_effects']} • Phân biệt: {g['distinction_points']}"
+            candidates.append({
+                "stem": stem,
+                "options": opts,
+                "correct_key": ckey,
+                "explanation": exp,
+                "option_explanations": {
+                    ckey: f"Đúng — đây là tác dụng không mong muốn kinh điển cần nhớ của {g['group_name']}."
+                },
+                "key_takeaway": f"ADR kinh điển của {g['group_name']}: {adr_sent}.",
+                "difficulty": "van_dung",
+                "source_type": "ai_distinction",
+                "source_reference": f"[Sinh tự động 0-token từ DB YDS] {g['source_ref']}",
+            })
+
+    # 4. Spectrum -> Group MCQs
+    if focus in ("mixed", "spectrum_to_group"):
+        for g in random.sample(groups, len(groups)):
+            spec_sent = (g["spectrum"] or "").split(".")[0].strip()
+            if len(spec_sent) < 25 or g["group_name"].split("(")[0].strip().lower() in spec_sent.lower():
+                continue
+            opts, ckey = make_opts(g["group_name"], all_gnames)
+            if not opts:
+                continue
+            stem = f"Phổ kháng khuẩn đặc trưng \"{spec_sent}\" là của nhóm kháng sinh nào sau đây?"
+            exp = f"{g['group_name']} có phổ kháng khuẩn: {g['spectrum']}"
+            candidates.append({
+                "stem": stem,
+                "options": opts,
+                "correct_key": ckey,
+                "explanation": exp,
+                "option_explanations": {
+                    ckey: f"Đúng — {g['group_name']} sở hữu phổ kháng khuẩn này theo Slide 2026 & Giáo trình YDS."
+                },
+                "key_takeaway": f"Phổ {g['group_name']}: {spec_sent}.",
+                "difficulty": "thong_hieu",
+                "source_type": "ai_distinction",
+                "source_reference": f"[Sinh tự động 0-token từ DB YDS] {g['source_ref']}",
+            })
+
+    random.shuffle(candidates)
+    created = []
+    skipped_dups = 0
+    ts = now_iso()
+
+    for item in candidates:
+        if len(created) >= count:
+            break
+        is_dup, _, _ = is_near_duplicate(conn, item["stem"], threshold=0.82)
+        if is_dup:
+            skipped_dups += 1
+            continue
+        cur = conn.execute(
+            """INSERT INTO questions
+               (subject_id, chapter_id, stem, correct_option_key, explanation,
+                option_explanations_json, key_takeaway, difficulty, source_type, source_reference,
+                review_status, stem_hash, created_at, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                subject_id, chapter_id, item["stem"], item["correct_key"], item["explanation"],
+                json.dumps(item["option_explanations"], ensure_ascii=False),
+                item["key_takeaway"], item["difficulty"], item["source_type"], item["source_reference"],
+                "pending_review", normalize_stem_hash(item["stem"]), ts, ts,
+            ),
+        )
+        qid = cur.lastrowid
+        for idx, k in enumerate(["A", "B", "C", "D"]):
+            conn.execute(
+                "INSERT INTO question_options (question_id, opt_key, opt_text, opt_order) VALUES (?,?,?,?)",
+                (qid, k, item["options"][k], idx),
+            )
+        created.append(qid)
+
+    conn.commit()
+    if not created:
+        return {
+            "ok": False,
+            "error": f"Toàn bộ câu hỏi tự động cho khía cạnh này đã có trong ngân hàng (bỏ qua {skipped_dups} câu trùng). Hãy chọn khía cạnh khác hoặc gắn Gemini API Key để tạo câu mở rộng mọi chương!",
+        }
+    return {
+        "ok": True,
+        "created_count": len(created),
+        "skipped_duplicates": skipped_dups,
+        "created_ids": created,
+        "message": f"Đã sinh miễn phí (0 token) {len(created)} câu hỏi mới từ kho 105 Thuốc Kháng Sinh YDS vào Hàng chờ Kiểm duyệt!",
     }

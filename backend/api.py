@@ -16,9 +16,11 @@ from urllib.parse import parse_qs, urlparse
 from .ai_engine import (
     METHOD_META,
     analyze_past_exam_style,
+    generate_free_structured_questions,
     generate_questions_with_ai,
     get_ai_status,
     is_near_duplicate,
+    test_ai_connection,
 )
 from .config import ALLOWED_UPLOAD_EXTS, BACKUPS_DIR, MAX_UPLOAD_BYTES, UPLOADS_DIR, save_env_secret
 from .db import (
@@ -1664,17 +1666,35 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             }, "application/json"
 
         if path == "/api/ai/generate" and method == "POST":
+            # Protect owner's Gemini/OpenAI token quota: ONLY Admin may trigger paid/metered AI API calls!
+            deny = _require_admin(user)
+            if deny:
+                return deny
             if not _check_rate_limit("ai_generate", client_ip, max_hits=6, window_sec=300):
                 return 429, {"ok": False, "error": "Bạn đã gửi quá nhiều yêu cầu tạo câu hỏi AI liên tiếp. Vui lòng chờ vài phút để tránh quá tải API."}, "application/json"
-            # Guard against huge single requests to protect AI quota & latency
             capped = dict(data)
             capped["count"] = max(1, min(int(capped.get("count") or 10), 30))
             res = generate_questions_with_ai(conn, capped)
             return (201 if res.get("ok") else 400), res, "application/json"
 
+        if path == "/api/ai/generate-free" and method == "POST":
+            deny = _require_admin(user)
+            if deny:
+                return deny
+            res = generate_free_structured_questions(conn, data)
+            return (201 if res.get("ok") else 400), res, "application/json"
+
         if path == "/api/ai/pending" and method == "GET":
             ids = [r[0] for r in conn.execute("SELECT id FROM questions WHERE review_status='pending_review' ORDER BY id DESC").fetchall()]
             return 200, {"ok": True, "questions": _hydrate_questions(conn, ids, include_answers=True)}, "application/json"
+
+        if path == "/api/ai/pending/approve-all" and method == "POST":
+            deny = _require_admin(user)
+            if deny:
+                return deny
+            cur = conn.execute("UPDATE questions SET review_status='approved', updated_at=? WHERE review_status='pending_review'", (now_iso(),))
+            conn.commit()
+            return 200, {"ok": True, "approved_count": cur.rowcount, "message": f"Đã duyệt {cur.rowcount} câu hỏi vào Ngân hàng chính thức!"}, "application/json"
 
         m_ai_dec = re.match(r"^/api/ai/pending/(\d+)/decision$", path)
         if m_ai_dec and method == "POST":
@@ -2138,6 +2158,13 @@ def handle_api(method: str, raw_path: str, headers: dict, body_bytes: bytes):
             conn.execute("UPDATE users SET role=? WHERE id=?", (new_role, target_uid))
             conn.commit()
             return 200, {"ok": True, "role": new_role}, "application/json"
+
+        if path == "/api/admin/ai-test" and method == "POST":
+            deny = _require_admin(user)
+            if deny:
+                return deny
+            res = test_ai_connection()
+            return (200 if res.get("ok") else 400), res, "application/json"
 
         if path == "/api/admin/ai-config" and method == "POST":
             deny = _require_admin(user)

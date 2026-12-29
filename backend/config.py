@@ -10,7 +10,9 @@ BIN_DIR = os.path.join(BASE_DIR, "bin")
 
 DB_PATH = os.environ.get("YEXINH_DB_PATH") or os.path.join(DATA_DIR, "yexinh.db")
 BUNDLED_SEED_DB = os.path.join(BASE_DIR, "data", "seed_yexinh.db")
-ENV_PATH = os.path.join(BASE_DIR, ".env")
+# Persist .env inside DATA_DIR (/data/.env on Railway Volume!) so Admin web-configured API keys survive redeploys
+ENV_PATH = os.path.join(DATA_DIR, ".env") if os.environ.get("YEXINH_DATA_DIR") else os.path.join(BASE_DIR, ".env")
+LEGACY_ENV_PATH = os.path.join(BASE_DIR, ".env")
 PDF_EXTRACT_BIN = os.path.join(BIN_DIR, "pdf_extract")
 
 WORKSPACE_VI_SINH = "/Users/phamminhdan/Downloads/Y1/Vi Sinh"
@@ -27,18 +29,20 @@ for d in (DATA_DIR, UPLOADS_DIR, BACKUPS_DIR):
 
 
 def load_env_file():
-    """Load key=value pairs from .env without overriding existing process env."""
+    """Load key=value pairs from persistent .env (and legacy fallback) without overriding process env."""
     env_map = {}
-    if os.path.exists(ENV_PATH):
-        with open(ENV_PATH, "r", encoding="utf-8") as f:
-            for line in f:
-                s = line.strip()
-                if not s or s.startswith("#") or "=" not in s:
-                    continue
-                k, v = s.split("=", 1)
-                k = k.strip()
-                v = v.strip().strip('"').strip("'")
-                env_map[k] = v
+    paths = [LEGACY_ENV_PATH, ENV_PATH] if LEGACY_ENV_PATH != ENV_PATH else [ENV_PATH]
+    for p in paths:
+        if os.path.exists(p):
+            with open(p, "r", encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s or s.startswith("#") or "=" not in s:
+                        continue
+                    k, v = s.split("=", 1)
+                    k = k.strip()
+                    v = v.strip().strip('"').strip("'")
+                    env_map[k] = v
     return env_map
 
 
