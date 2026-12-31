@@ -4,9 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#D93B4E" />
-  <meta name="description" content="YÊ XINH — Website ôn thi trắc nghiệm Vi sinh thông minh & học thuộc Thuốc Kháng Sinh • Xuân Đinh Mùi 2027 × Little Goat × Cute Microbiology" />
+  <meta name="description" content="YÊ XINH — Ôn thi trắc nghiệm Vi sinh Y1 & Thuốc Kháng Sinh • Đinh Mùi 2027" />
 
-  <!-- Safari / iPhone Home Screen PWA Support -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="YÊ XINH" />
@@ -16,52 +15,48 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
 
-  <title>YÊ XINH — Ôn Thi Vi Sinh Thông Minh • Xuân Đinh Mùi 2027</title>
+  <title>YÊ XINH • Vi Sinh 2027</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=202706" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css?v=202707" />
 </head>
 <body>
   <div id="app-shell" class="app-shell">
-    <!-- Left Sidebar Navigation -->
+    <!-- Left Sidebar -->
     <aside id="sidebar" class="sidebar" aria-label="Điều hướng chính">
       <div class="sidebar-brand" role="button" tabindex="0" onclick="App.go('dashboard')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();App.go('dashboard');}">
         <div id="brand-goat" class="brand-goat"></div>
         <div class="brand-text">
           <div class="brand-title">YÊ XINH <span class="year-pill">2027</span></div>
-          <div class="brand-sub">Đinh Mùi × Cute Microbiology</div>
+          <div class="brand-sub">Vi sinh Y1 🌸</div>
         </div>
       </div>
 
-      <nav id="sidebar-nav" class="sidebar-nav" aria-label="Các chuyên mục học tập"></nav>
+      <nav id="sidebar-nav" class="sidebar-nav" aria-label="Chuyên mục học tập"></nav>
 
       <div class="sidebar-footer">
-        <div id="sidebar-user-card" class="user-mini-card" role="button" tabindex="0" aria-label="Quản lý tài khoản"></div>
+        <div id="sidebar-user-card" class="user-mini-card" role="button" tabindex="0" aria-label="Tài khoản"></div>
       </div>
     </aside>
 
-    <!-- Mobile Backdrop -->
     <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="App.toggleSidebar(false)"></div>
 
-    <!-- Main Workspace -->
+    <!-- Main Area -->
     <div class="main-wrap">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-btn mobile-only" onclick="App.toggleSidebar()" aria-label="Mở menu điều hướng">☰</button>
+          <button class="icon-btn mobile-only" onclick="App.toggleSidebar()" aria-label="Menu">☰</button>
           <div id="topbar-breadcrumb" class="topbar-title">Trang chủ</div>
         </div>
         <div class="topbar-right">
-          <div id="topbar-tet-deco" class="tet-ribbon" title="Chúc mừng năm mới Đinh Mùi 2027!">
-            🌸 Xuân Đinh Mùi 2027
-          </div>
-          <button id="focus-toggle-btn" class="btn btn-ghost btn-sm" onclick="App.toggleFocusMode()" title="Tắt trang trí để tập trung tối đa khi làm bài">
+          <button id="focus-toggle-btn" class="btn btn-ghost btn-sm" onclick="App.toggleFocusMode()" title="Chế độ tập trung">
             🎯 Tập trung
           </button>
-          <button id="streak-pill" class="streak-pill" onclick="App.go('daily-quiz')" title="Chuỗi ngày học liên tiếp">
-            🧧 <span id="streak-num">1</span> ngày
+          <button id="streak-pill" class="streak-pill" onclick="App.go('daily-quiz')" title="Chuỗi ngày học">
+            🧧 <span id="streak-num">1</span>
           </button>
-          <button id="auth-btn" class="btn btn-soft btn-sm" onclick="App.openAuthModal()" aria-label="Tài khoản và đăng nhập">
+          <button id="auth-btn" class="btn btn-soft btn-sm" onclick="App.openAuthModal()" aria-label="Tài khoản">
             👤 Tài khoản
           </button>
         </div>
@@ -70,37 +65,36 @@
       <main id="page-root" class="page-root" aria-live="polite">
         <div class="loading-box">
           <div class="spinner"></div>
-          <p>Bé Dê Yê Xinh đang chuẩn bị phòng học Vi sinh 2027...</p>
+          <p class="text-small">Đang tải...</p>
         </div>
       </main>
     </div>
   </div>
 
-  <!-- Global Modal Container -->
+  <!-- Global Modal -->
   <div id="modal-root" class="modal-overlay hidden" role="dialog" aria-modal="true" onclick="if(event.target===this) App.closeModal()">
     <div class="modal-card" id="modal-card"></div>
   </div>
 
-  <!-- Image Zoom Lightbox -->
-  <div id="lightbox-root" class="lightbox-overlay hidden" role="dialog" aria-modal="true" aria-label="Phóng to hình minh họa" onclick="if(event.target===this) App.closeLightbox()">
+  <!-- Image Lightbox -->
+  <div id="lightbox-root" class="lightbox-overlay hidden" role="dialog" aria-modal="true" aria-label="Xem ảnh phóng to" onclick="if(event.target===this) App.closeLightbox()">
     <div class="lightbox-inner">
       <div class="lightbox-bar">
         <span id="lightbox-caption" class="lightbox-caption"></span>
-        <button class="btn btn-soft btn-sm" onclick="App.closeLightbox()" aria-label="Đóng ảnh phóng to">✕ Đóng (Esc)</button>
+        <button class="btn btn-soft btn-sm" onclick="App.closeLightbox()" aria-label="Đóng">✕</button>
       </div>
       <img id="lightbox-img" src="" alt="Ảnh phóng to" />
     </div>
   </div>
 
-  <!-- Toast Stack -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script src="/js/mascots.js?v=202706"></script>
-  <script src="/js/api.js?v=202706"></script>
-  <script src="/js/quiz_engine.js?v=202706"></script>
-  <script src="/js/pages_core.js?v=202706"></script>
-  <script src="/js/pages_antibiotics.js?v=202706"></script>
-  <script src="/js/pages_management.js?v=202706"></script>
-  <script src="/js/app.js?v=202706"></script>
+  <script src="/js/mascots.js?v=202707"></script>
+  <script src="/js/api.js?v=202707"></script>
+  <script src="/js/quiz_engine.js?v=202707"></script>
+  <script src="/js/pages_core.js?v=202707"></script>
+  <script src="/js/pages_antibiotics.js?v=202707"></script>
+  <script src="/js/pages_management.js?v=202707"></script>
+  <script src="/js/app.js?v=202707"></script>
 </body>
 </html>

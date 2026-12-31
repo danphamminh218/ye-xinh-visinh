@@ -1,44 +1,44 @@
 /**
- * YÊ XINH SPA Router, Navigation, Role-Aware Auth Modal, Lightbox & Focus Mode Controller
+ * YÊ XINH SPA Router, Minimal Navigation, Auth Modal & Lightbox Controller
  */
 window.App = (() => {
   let currentUser = null;
   let currentRoute = "dashboard";
 
   const NAV_ITEMS = [
-    { group: "Học tập & Ôn thi" },
-    { id: "dashboard", icon: "🏠", label: "Trang chủ & Thống kê" },
-    { id: "daily-quiz", icon: "🔥", label: "Daily Quiz 50 câu", badge: "50", badgeCls: "" },
-    { id: "past-exams", icon: "📜", label: "Đề thi các năm trước", badge: "Y20-25", badgeCls: "gold" },
-    { id: "practice", icon: "🧬", label: "Ôn tập theo Bài" },
-    { id: "mock-exam", icon: "🧪", label: "Thi thử & Tạo đề" },
-    { id: "wrong-notebook", icon: "📓", label: "Sổ Câu Hỏi Sai" },
-    { group: "Chuyên khu Dược lý" },
-    { id: "antibiotics", icon: "💊", label: "Học Thuốc Kháng Sinh", badge: "2026", badgeCls: "mint" },
-    { group: "Ngân hàng & Dữ liệu" },
-    { id: "documents", icon: "📂", label: "Quản lý Tài liệu" },
-    { id: "question-bank", icon: "🗃", label: "Ngân hàng Câu hỏi" },
-    { id: "admin", icon: "⚙️", label: "Quản trị & Cấu hình" },
+    { group: "Học tập" },
+    { id: "dashboard", icon: "🏠", label: "Trang chủ" },
+    { id: "daily-quiz", icon: "🔥", label: "Daily Quiz", badge: "50" },
+    { id: "past-exams", icon: "📜", label: "Đề các năm", badge: "Y20-25", badgeCls: "gold" },
+    { id: "practice", icon: "🧬", label: "Ôn theo bài" },
+    { id: "mock-exam", icon: "🧪", label: "Thi thử" },
+    { id: "wrong-notebook", icon: "📓", label: "Sổ câu sai" },
+    { group: "Dược lý" },
+    { id: "antibiotics", icon: "💊", label: "Thuốc Kháng Sinh", badge: "105", badgeCls: "mint" },
+    { group: "Dữ liệu" },
+    { id: "documents", icon: "📂", label: "Tài liệu" },
+    { id: "question-bank", icon: "🗃", label: "Ngân hàng câu" },
+    { id: "admin", icon: "⚙️", label: "Quản trị" },
   ];
 
   const TITLES = {
-    dashboard: "Trang chủ & Thống kê",
-    "daily-quiz": "Daily Quiz 50 câu mỗi ngày",
-    "past-exams": "Tái tạo Đề thi các năm trước",
-    practice: "Ôn tập theo Chương & Bài",
-    "mock-exam": "Thi thử & Tạo đề luyện tập",
-    "wrong-notebook": "Sổ Câu Hỏi Sai & Thuốc chưa nhớ",
-    antibiotics: "Góc Học Thuộc Thuốc Kháng Sinh",
-    documents: "Quản lý Tài liệu học tập",
-    "question-bank": "Ngân hàng Câu hỏi",
-    admin: "Quản trị Hệ thống & Sao lưu",
+    dashboard: "Trang chủ",
+    "daily-quiz": "Daily Quiz",
+    "past-exams": "Đề thi các năm",
+    practice: "Ôn tập theo bài",
+    "mock-exam": "Thi thử",
+    "wrong-notebook": "Sổ câu sai",
+    antibiotics: "Thuốc Kháng Sinh",
+    documents: "Tài liệu",
+    "question-bank": "Ngân hàng câu hỏi",
+    admin: "Quản trị",
   };
 
   function getCurrentUser() { return currentUser; }
   function isAdmin() { return Boolean(currentUser && currentUser.role === "admin"); }
 
   function renderSidebar() {
-    document.getElementById("brand-goat").innerHTML = Mascots.goat("welcome", 46);
+    document.getElementById("brand-goat").innerHTML = Mascots.goat("welcome", 42);
     const nav = document.getElementById("sidebar-nav");
     nav.innerHTML = NAV_ITEMS.map((item) => {
       if (item.group) return `<div class="nav-group-label">${item.group}</div>`;
@@ -56,10 +56,10 @@ window.App = (() => {
     if (!el || !currentUser) return;
     const isAuth = Boolean(currentUser.is_authenticated);
     el.innerHTML = `
-      ${Mascots.goat(currentUser.role === "admin" ? "microscope" : "welcome", 40)}
+      ${Mascots.goat(currentUser.role === "admin" ? "microscope" : "welcome", 36)}
       <div style="flex:1;min-width:0">
         <div class="user-mini-name">${API.esc(currentUser.display_name)}</div>
-        <div class="user-mini-role">${currentUser.role === "admin" ? "⚙️ Quản trị viên" : isAuth ? "🎓 Tài khoản riêng" : "👋 Khách trải nghiệm"} • @${API.esc(currentUser.username)}</div>
+        <div class="user-mini-role">${currentUser.role === "admin" ? "Admin" : isAuth ? "@" + API.esc(currentUser.username) : "Chế độ khách"}</div>
       </div>`;
     el.onclick = openAuthModal;
     el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openAuthModal(); } };
@@ -90,7 +90,7 @@ window.App = (() => {
     document.body.classList.toggle("focus-mode");
     const on = document.body.classList.contains("focus-mode");
     const btn = document.getElementById("focus-toggle-btn");
-    if (btn) btn.textContent = on ? "🌸 Hiện Tết" : "🎯 Tập trung";
+    if (btn) btn.textContent = on ? "🌸 Bình thường" : "🎯 Tập trung";
   }
 
   function openModal(html) {
@@ -108,7 +108,7 @@ window.App = (() => {
     const cap = document.getElementById("lightbox-caption");
     if (!lb || !img) return;
     img.src = src;
-    img.alt = caption || "Hình minh họa phóng to";
+    img.alt = caption || "Ảnh phóng to";
     if (cap) cap.textContent = caption;
     lb.classList.remove("hidden");
   }
@@ -123,58 +123,45 @@ window.App = (() => {
       <div>
         <div class="flex-between mb-2">
           <div class="flex gap-sm">
-            ${Mascots.goat(isAdmin() ? "microscope" : "welcome", 58)}
+            ${Mascots.goat(isAdmin() ? "microscope" : "welcome", 48)}
             <div>
-              <h3 style="margin:0">Tài khoản YÊ XINH</h3>
-              <div class="text-small">
-                Hiện tại: <strong>${API.esc(currentUser?.display_name || "")}</strong>
-                (<span class="badge ${isAdmin() ? "badge-red" : "badge-mint"}">${isAdmin() ? "Admin" : isAuth ? "Sinh viên" : "Demo"}</span>)
-              </div>
+              <h3 style="margin:0">Tài khoản</h3>
+              <div class="text-small">${API.esc(currentUser?.display_name || "")} • <span class="badge ${isAdmin() ? "badge-red" : "badge-mint"}">${isAdmin() ? "Admin" : isAuth ? "Sinh viên" : "Khách"}</span></div>
             </div>
           </div>
           <button type="button" class="btn btn-sm btn-ghost" onclick="App.closeModal()" aria-label="Đóng">✕</button>
         </div>
 
         ${isAuth ? `
-          <div class="card card-mint mb-2" style="padding:12px 14px">
-            <div class="flex-between">
-              <div class="text-small">
-                <strong>✓ Đã đăng nhập tài khoản riêng (@${API.esc(currentUser.username)})</strong><br/>
-                Mọi lịch sử thi, sổ câu sai và tiến độ thuốc kháng sinh đều được đồng bộ riêng tư trên máy chủ!
-              </div>
-              <button type="button" class="btn btn-danger btn-sm" onclick="App.doLogout()">🚪 Đăng xuất</button>
-            </div>
-          </div>` : `
-          <div class="card card-gold mb-2" style="padding:12px 14px">
-            <div class="text-small">
-              💡 <strong>Mẹo đồng bộ nhiều thiết bị:</strong> Hãy <strong>Đăng ký tài khoản riêng</strong> hoặc <strong>Đăng nhập</strong> để lưu lịch sử làm bài, sổ câu sai và tiến độ học thuộc kháng sinh riêng biệt khi dùng trên Safari iPhone, iPad và máy tính!
-            </div>
-          </div>`}
+          <div class="flex-between card card-mint mb-2" style="padding:12px 14px">
+            <span class="text-small"><strong>@${API.esc(currentUser.username)}</strong> • Đang đồng bộ</span>
+            <button type="button" class="btn btn-danger btn-sm" onclick="App.doLogout()">Đăng xuất</button>
+          </div>` : ""}
 
         <div class="grid grid-2">
-          <div class="card" style="padding:14px">
-            <h4 style="margin:0 0 8px">🔑 Đăng nhập tài khoản</h4>
-            <div class="field"><label for="lg-u">Tên đăng nhập</label><input id="lg-u" class="input" autocomplete="username" placeholder="VD: y1student hoặc admin" /></div>
-            <div class="field"><label for="lg-p">Mật khẩu</label><input id="lg-p" type="password" class="input" autocomplete="current-password" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') App.doLogin()" /></div>
+          <div class="card card-soft" style="padding:16px">
+            <h4 style="margin:0 0 10px">Đăng nhập</h4>
+            <div class="field"><label for="lg-u">Tên đăng nhập</label><input id="lg-u" class="input" autocomplete="username" placeholder="username" /></div>
+            <div class="field"><label for="lg-p">Mật khẩu</label><input id="lg-p" type="password" class="input" autocomplete="current-password" placeholder="••••••" onkeydown="if(event.key==='Enter') App.doLogin()" /></div>
             <button type="button" class="btn btn-primary btn-sm" style="width:100%" onclick="App.doLogin()">Đăng nhập</button>
           </div>
-          <div class="card" style="padding:14px">
-            <h4 style="margin:0 0 8px">✨ Tạo tài khoản mới</h4>
-            <div class="field"><label for="rg-u">Username (3–32 ký tự)</label><input id="rg-u" class="input" autocomplete="username" placeholder="VD: minhdan_y1" /></div>
-            <div class="field"><label for="rg-n">Tên hiển thị</label><input id="rg-n" class="input" placeholder="VD: Minh Đan Y1" /></div>
-            <div class="field"><label for="rg-p">Mật khẩu (≥ 6 ký tự)</label><input id="rg-p" type="password" class="input" autocomplete="new-password" placeholder="Ít nhất 6 ký tự..." onkeydown="if(event.key==='Enter') App.doRegister()" /></div>
-            <button type="button" class="btn btn-mint btn-sm" style="width:100%" onclick="App.doRegister()">Đăng ký & Đăng nhập</button>
+          <div class="card card-soft" style="padding:16px">
+            <h4 style="margin:0 0 10px">Đăng ký mới</h4>
+            <div class="field"><label for="rg-u">Username</label><input id="rg-u" class="input" autocomplete="username" placeholder="minhdan_y1" /></div>
+            <div class="field"><label for="rg-n">Tên hiển thị</label><input id="rg-n" class="input" placeholder="Minh Đan" /></div>
+            <div class="field"><label for="rg-p">Mật khẩu (≥ 6 ký tự)</label><input id="rg-p" type="password" class="input" autocomplete="new-password" placeholder="••••••" onkeydown="if(event.key==='Enter') App.doRegister()" /></div>
+            <button type="button" class="btn btn-mint btn-sm" style="width:100%" onclick="App.doRegister()">Tạo tài khoản</button>
           </div>
         </div>
 
         ${isAuth ? `
-          <details class="mt-2 card card-soft" style="padding:12px 14px">
-            <summary style="cursor:pointer;font-weight:700;font-size:13px">🔒 Đổi mật khẩu tài khoản hiện tại</summary>
+          <details class="clean-details mt-2">
+            <summary>🔒 Đổi mật khẩu</summary>
             <div class="grid grid-2 mt-2">
-              <div class="field"><label for="cp-old">Mật khẩu hiện tại</label><input id="cp-old" type="password" class="input" /></div>
-              <div class="field"><label for="cp-new">Mật khẩu mới (≥ 6 ký tự)</label><input id="cp-new" type="password" class="input" /></div>
+              <div class="field"><label for="cp-old">Mật khẩu cũ</label><input id="cp-old" type="password" class="input" /></div>
+              <div class="field"><label for="cp-new">Mật khẩu mới</label><input id="cp-new" type="password" class="input" /></div>
             </div>
-            <button type="button" class="btn btn-soft btn-sm" onclick="App.doChangePassword()">Lưu mật khẩu mới</button>
+            <button type="button" class="btn btn-soft btn-sm" onclick="App.doChangePassword()">Lưu mật khẩu</button>
           </details>` : ""}
       </div>`);
   }
@@ -182,14 +169,14 @@ window.App = (() => {
   async function doLogin() {
     const username = document.getElementById("lg-u")?.value.trim() || "";
     const password = document.getElementById("lg-p")?.value || "";
-    if (!username || !password) { API.toast("Vui lòng nhập đủ tên đăng nhập và mật khẩu.", "err"); return; }
+    if (!username || !password) { API.toast("Nhập đủ tên đăng nhập và mật khẩu.", "err"); return; }
     const res = await API.post("/api/auth/login", { username, password });
     if (!res.ok) { API.toast(res.data.error || "Đăng nhập thất bại", "err"); return; }
     API.setToken(res.data.token);
     currentUser = res.data.user;
     renderUserCard();
     closeModal();
-    API.toast(`Chào mừng trở lại, ${currentUser.display_name}! 🎉`, "ok");
+    API.toast(`Xin chào, ${currentUser.display_name}!`, "ok");
     go(currentRoute);
   }
 
@@ -203,7 +190,7 @@ window.App = (() => {
     currentUser = res.data.user;
     renderUserCard();
     closeModal();
-    API.toast("Tạo tài khoản thành công! Chào mừng đến với YÊ XINH 🐐🌸", "ok");
+    API.toast("Tạo tài khoản thành công!", "ok");
     go("dashboard");
   }
 
@@ -212,7 +199,7 @@ window.App = (() => {
     API.setToken("");
     await refreshHeaderStats();
     closeModal();
-    API.toast("Đã đăng xuất an toàn!", "ok");
+    API.toast("Đã đăng xuất.", "ok");
     go("dashboard");
   }
 
@@ -276,7 +263,6 @@ window.App = (() => {
       }
     });
 
-    // Global Escape closes Lightbox or Modal
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (!document.getElementById("lightbox-root")?.classList.contains("hidden")) closeLightbox();
