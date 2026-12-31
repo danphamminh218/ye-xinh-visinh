@@ -24,12 +24,12 @@ window.PagesCore = (() => {
         </div>
         <div class="grid grid-2" style="gap:10px">
           ${active_sessions.map((s) => `
-            <div class="flex-between" style="background:#fff;padding:10px 12px;border-radius:12px;border:1px solid var(--border)">
-              <div style="min-width:0">
+            <div class="flex-between" style="background:#fff;padding:10px 12px;border-radius:12px;border:1px solid var(--border);min-width:0;max-width:100%;flex-wrap:nowrap">
+              <div style="flex:1;min-width:0">
                 <div style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${API.esc(s.title)}</div>
                 <div class="text-small">${s.answered}/${s.total} câu</div>
               </div>
-              <div class="flex gap-sm">
+              <div class="flex gap-sm" style="flex-shrink:0">
                 <button class="btn btn-primary btn-sm" onclick="QuizEngine.openSession(${s.id})">Tiếp tục</button>
                 <button class="btn btn-ghost btn-sm" title="Hủy" aria-label="Hủy phiên" onclick="PagesCore.discardSession(${s.id})">✕</button>
               </div>
